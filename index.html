@@ -1,0 +1,1774 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pipeline de Deals — CDR</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700&family=DM+Sans:wght@300;400;500&family=Nunito:wght@800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root {
+  --bg: #F5F4F0;
+  --surface: #FFFFFF;
+  --header: #0D1B2A;
+  --text: #1A1A1A;
+  --muted: #6B6860;
+  --border: #E5E3DC;
+  --radius: 12px;
+  --radius-sm: 8px;
+  --shadow: 0 1px 3px rgba(0,0,0,0.06), 0 4px 16px rgba(0,0,0,0.04);
+
+  --c-am-bg:#FDF3E3; --c-am-tx:#7A4A0A; --c-am-bar:#E8970A; --c-am-bd:#F5C842;
+  --c-bl-bg:#E8F2FC; --c-bl-tx:#0A3D6B; --c-bl-bar:#1E7BC4; --c-bl-bd:#5BA8E5;
+  --c-co-bg:#FCEEE8; --c-co-tx:#6B2710; --c-co-bar:#C94E1E; --c-co-bd:#F07A55;
+  --c-gr-bg:#EAF5E2; --c-gr-tx:#1E4D0A; --c-gr-bar:#3D8B1A; --c-gr-bd:#74BC45;
+  --c-te-bg:#E2F5EF; --c-te-tx:#0A4530; --c-te-bar:#0D8F5E; --c-te-bd:#3DC491;
+  --c-re-bg:#FCEAEA; --c-re-tx:#6B0F0F; --c-re-bar:#C42020; --c-re-bd:#F06060;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: 'DM Sans', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+}
+
+/* HEADER */
+.header {
+  background: var(--header);
+  padding: 16px 32px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.header-left h1 {
+  font-family: 'Syne', sans-serif;
+  font-size: 20px;
+  font-weight: 700;
+  color: #FFFFFF;
+  letter-spacing: -0.3px;
+}
+.header-left p {
+  font-size: 12px;
+  color: rgba(255,255,255,0.45);
+  margin-top: 2px;
+  font-weight: 300;
+}
+.header-controls {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.header-controls input[type="text"] {
+  font-family: 'DM Sans', sans-serif;
+  font-size: 12px;
+  padding: 9px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(255,255,255,0.12);
+  background: rgba(255,255,255,0.07);
+  color: #fff;
+  width: 320px;
+  outline: none;
+  transition: border-color 0.15s, background 0.15s;
+}
+.header-controls input[type="text"]::placeholder { color: rgba(255,255,255,0.3); }
+.header-controls input[type="text"]:focus { border-color: rgba(255,255,255,0.3); background: rgba(255,255,255,0.1); }
+.header-controls input[type="file"] { display: none; }
+
+.btn {
+  font-family: 'DM Sans', sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 9px 16px;
+  border-radius: var(--radius-sm);
+  border: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: opacity 0.15s, transform 0.1s;
+}
+.btn:active { transform: scale(0.97); }
+.btn-primary {
+  background: #FFFFFF;
+  color: var(--header);
+}
+.btn-primary:hover { opacity: 0.88; }
+.btn-ghost {
+  background: rgba(255,255,255,0.1);
+  color: rgba(255,255,255,0.8);
+  border: 1px solid rgba(255,255,255,0.15);
+}
+.btn-ghost:hover { background: rgba(255,255,255,0.16); }
+
+.divider-v {
+  width: 1px;
+  height: 24px;
+  background: rgba(255,255,255,0.12);
+}
+
+/* MAIN */
+.main { padding: 28px 32px; max-width: 1400px; margin: 0 auto; }
+
+/* STATUS MSG */
+.status-banner {
+  text-align: center;
+  padding: 60px 0;
+  color: var(--muted);
+  font-size: 14px;
+  display: none;
+}
+.status-banner.show { display: block; }
+.status-banner .ico {
+  font-size: 32px;
+  margin-bottom: 12px;
+  display: block;
+}
+
+/* SUMMARY */
+.summary { margin-bottom: 1.5rem; display: none; }
+.summary.show { display: block; }
+.sum-bar {
+  background: var(--surface);
+  border: 0.5px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.sum-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.sum-table td { padding: 20px 24px 20px; vertical-align: top; width: 25%; border-right: 0.5px solid var(--border); }
+.sum-table td:last-child { border-right: none; }
+.met-label {
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  height: 16px;
+  line-height: 16px;
+  margin-bottom: 12px;
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.met-num {
+  font-family: 'Syne', sans-serif;
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1;
+  display: block;
+  margin-bottom: 5px;
+  white-space: nowrap;
+}
+.met-pct {
+  font-size: 12px;
+  color: var(--muted);
+  display: block;
+  margin-bottom: 4px;
+}
+.met-val {
+  font-size: 12px;
+  color: var(--muted);
+}
+.met-vpct {
+  font-size: 11px;
+  color: var(--muted);
+  opacity: 0.55;
+  margin-left: 3px;
+}
+@media (max-width: 768px) {
+  .sum-bar { grid-template-columns: repeat(2, 1fr); }
+  .met:nth-child(2)::after { display: none; }
+}
+
+
+
+/* INFO TOOLTIP */
+.info-btn {
+  width: 18px; height: 18px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+  font-size: 10px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: 6px;
+  flex-shrink: 0;
+  transition: background 0.15s, border-color 0.15s;
+  vertical-align: middle;
+  line-height: 1;
+}
+.info-btn:hover { background: var(--border); border-color: var(--muted); }
+.info-panel {
+  display: none;
+  background: var(--bg);
+  border: 0.5px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 14px;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.6;
+  margin: 0 20px 12px;
+}
+.info-panel.show { display: block; }
+.info-panel strong { color: var(--text); font-weight: 500; display: block; margin-bottom: 4px; }
+.info-statuses { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 4px; }
+.info-status-tag {
+  font-size: 10px;
+  padding: 2px 7px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 0.5px solid var(--border);
+  color: var(--muted);
+}
+
+/* SUBDIV INTERNO/EXTERNO */
+.subdiv-title {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 6px 0 4px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+.subdiv-title:first-child { margin-top: 0; }
+.subdiv-dot {
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.subdiv-int .subdiv-dot { background: #3D8B1A; }
+.subdiv-ext .subdiv-dot { background: #C94E1E; }
+.subdiv-int { color: #3D8B1A; }
+.subdiv-ext { color: #C94E1E; }
+.subdiv-count {
+  font-size: 10px;
+  font-weight: 400;
+  opacity: 0.7;
+  margin-left: auto;
+}
+.bar-lbl.clickable {
+  cursor: pointer;
+  border-radius: 4px;
+  padding: 0 4px;
+  margin-left: -4px;
+  transition: background 0.15s, color 0.15s;
+}
+.bar-lbl.clickable:hover { background: var(--border); color: var(--text); }
+.bar-lbl.active-filter {
+  background: var(--text);
+  color: var(--surface) !important;
+}
+.filter-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 3px 8px;
+  margin-bottom: 8px;
+  cursor: pointer;
+  color: var(--muted);
+  transition: background 0.15s;
+}
+.filter-badge:hover { background: var(--border); }
+.filter-badge .x { font-size: 12px; font-weight: 500; color: var(--muted); }
+.d-row.hidden { display: none; }
+
+/* CARDS GRID */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px;
+  display: none;
+}
+.cards.show { display: grid; }
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  box-shadow: var(--shadow);
+  transition: box-shadow 0.2s;
+}
+.card:hover { box-shadow: 0 2px 8px rgba(0,0,0,0.08), 0 8px 24px rgba(0,0,0,0.06); }
+.card-accent { height: 4px; }
+.card-body {
+  padding: 18px 20px 16px;
+  cursor: pointer;
+  user-select: none;
+  position: relative;
+  min-height: 120px;
+}
+.card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  height: 28px;
+  overflow: hidden;
+}
+.badge {
+  font-size: 11px;
+  font-weight: 500;
+  padding: 4px 10px;
+  border-radius: 20px;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: calc(100% - 36px);
+}
+.toggle-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  color: var(--muted);
+  transition: transform 0.25s, background 0.15s;
+  flex-shrink: 0;
+}
+.toggle-btn.open { transform: rotate(180deg); background: var(--border); }
+
+.card-num {
+  font-family: 'Syne', sans-serif;
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1;
+  position: absolute;
+  top: 46px;
+  left: 20px;
+  white-space: nowrap;
+  font-variant-numeric: lining-nums tabular-nums;
+  font-feature-settings: "lnum" 1, "tnum" 1;
+  pointer-events: none;
+}
+.card-val { font-size: 13px; color: var(--muted); font-weight: 300; position: absolute; top: 94px; left: 20px; right: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+
+/* EXPAND */
+.expand {
+  max-height: 0;
+  overflow: hidden;
+  transition: max-height 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.expand-inner {
+  padding: 0 20px 18px;
+  border-top: 1px solid var(--border);
+}
+
+.sec-title {
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin: 14px 0 7px;
+}
+
+/* BAR ROWS */
+.bar-row { display: flex; align-items: center; gap: 8px; margin: 5px 0; }
+.bar-lbl { font-size: 12px; color: var(--muted); min-width: 68px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-track { flex: 1; height: 5px; background: var(--bg); border-radius: 3px; overflow: hidden; }
+.bar-fill { height: 100%; border-radius: 3px; transition: width 0.5s ease; }
+.bar-n { font-size: 12px; color: var(--muted); min-width: 16px; text-align: right; }
+
+/* DEAL LIST */
+.deal-list { max-height: 220px; overflow-y: auto; overflow-x: auto; }
+.deal-list::-webkit-scrollbar { width: 4px; height: 4px; }
+.deal-list::-webkit-scrollbar-track { background: transparent; }
+.deal-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+.deal-table { width: 100%; border-collapse: collapse; min-width: 500px; }
+.d-row { border-bottom: 0.5px solid var(--border); }
+.d-row:last-child { border-bottom: none; }
+.d-row:hover td { background: var(--bg); }
+.d-row.hidden { display: none; }
+.d-key { font-weight: 500; color: var(--text); font-size: 11px; padding: 5px 8px 5px 0; white-space: nowrap; width: 64px; }
+.d-name { color: var(--muted); font-size: 12px; padding: 5px 8px; white-space: nowrap; }
+.d-val { color: var(--muted); text-align: right; font-size: 11px; padding: 5px 8px; white-space: nowrap; width: 90px; }
+.d-dept { color: var(--muted); text-align: left; font-size: 10px; opacity: 0.5; padding: 5px 8px 5px 8px; white-space: nowrap; width: 72px; }
+.d-date { color: var(--muted); text-align: right; font-size: 10px; padding: 5px 0 5px 8px; white-space: nowrap; width: 72px; opacity: 0.6; }
+
+
+
+/* LOGIN */
+.login-overlay {
+  position: fixed; inset: 0;
+  background: #0D1B2A;
+  display: flex; align-items: center; justify-content: center;
+  z-index: 9999;
+}
+.login-box {
+  background: #ffffff;
+  border-radius: 16px;
+  padding: 40px 40px 36px;
+  width: 100%; max-width: 360px;
+  text-align: center;
+}
+.login-logo {
+  font-family: 'Syne', sans-serif;
+  font-size: 22px;
+  font-weight: 700;
+  color: #0D1B2A;
+  margin-bottom: 4px;
+  letter-spacing: -0.3px;
+}
+.login-sub {
+  font-size: 13px;
+  color: #6B6860;
+  margin-bottom: 28px;
+}
+.login-box input[type="password"] {
+  font-family: 'DM Sans', sans-serif;
+  width: 100%;
+  padding: 11px 14px;
+  font-size: 14px;
+  border: 1px solid #E5E3DC;
+  border-radius: 8px;
+  outline: none;
+  margin-bottom: 12px;
+  color: #1A1A1A;
+  background: #F5F4F0;
+  text-align: center;
+  letter-spacing: 2px;
+  transition: border-color 0.15s;
+}
+.login-box input[type="password"]:focus { border-color: #0D1B2A; background: #fff; }
+.login-btn {
+  width: 100%;
+  padding: 11px;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+  background: #0D1B2A;
+  color: #ffffff;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+.login-btn:hover { opacity: 0.85; }
+.login-error {
+  font-size: 12px;
+  color: #C42020;
+  margin-top: 10px;
+  min-height: 18px;
+}
+
+
+
+/* TABS */
+.tabs-bar {
+  display: flex;
+  gap: 0;
+  background: var(--header);
+  padding: 0 32px;
+  border-top: 0.5px solid rgba(255,255,255,0.08);
+}
+.tab-btn {
+  font-family: 'DM Sans', sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 10px 20px;
+  color: rgba(255,255,255,0.45);
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
+}
+.tab-btn:hover { color: rgba(255,255,255,0.75); }
+.tab-btn.active { color: #fff; border-bottom-color: #2DC5A2; }
+.tab-pane { display: none; }
+.tab-pane.active { display: block; }
+
+
+/* DEAL MODAL */
+.modal-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.45);
+  z-index: 9000;
+  align-items: center;
+  justify-content: center;
+}
+.modal-overlay.open { display: flex; }
+.modal-box {
+  background: var(--surface);
+  border-radius: var(--radius);
+  width: 100%;
+  max-width: 520px;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.18);
+  overflow: hidden;
+  margin: 20px;
+}
+.modal-header {
+  padding: 18px 22px;
+  border-bottom: 0.5px solid var(--border);
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.modal-header-left { flex: 1; min-width: 0; }
+.modal-chave { font-size: 11px; font-weight: 500; color: var(--muted); margin-bottom: 4px; }
+.modal-name { font-size: 15px; font-weight: 500; color: var(--text); line-height: 1.4; }
+.modal-close {
+  width: 28px; height: 28px;
+  border-radius: 50%;
+  border: 0.5px solid var(--border);
+  background: transparent;
+  cursor: pointer;
+  font-size: 16px;
+  color: var(--muted);
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+  line-height: 1;
+}
+.modal-close:hover { background: var(--bg); }
+.modal-body { padding: 18px 22px; }
+.modal-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 8px 0;
+  border-bottom: 0.5px solid var(--border);
+  font-size: 13px;
+  gap: 12px;
+}
+.modal-row:last-child { border-bottom: none; }
+.modal-row-label { color: var(--muted); flex-shrink: 0; }
+.modal-row-value { color: var(--text); font-weight: 500; text-align: right; }
+.modal-badge {
+  font-size: 11px;
+  padding: 3px 10px;
+  border-radius: 20px;
+  font-weight: 500;
+}
+.modal-pri-badge {
+  font-size: 11px;
+  padding: 3px 10px;
+  border-radius: 20px;
+  font-weight: 500;
+}
+
+/* PRIORIDADES */
+.pri-section { display: none; }
+.pri-section.show { display: block; }
+.pri-section-title {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  margin-bottom: 12px;
+}
+.pri-cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.pri-col {
+  background: var(--surface);
+  border: 0.5px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.pri-col-header {
+  padding: 12px 16px;
+  border-bottom: 0.5px solid var(--border);
+}
+.pri-col-dot-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.pri-col-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+.pri-col-name { font-size: 12px; font-weight: 500; color: var(--text); }
+.pri-col-sub { font-size: 10px; color: var(--muted); margin-bottom: 8px; padding-left: 17px; }
+.pri-col-stats { display: flex; gap: 14px; padding-left: 17px; }
+.pri-stat { }
+.pri-stat-n { font-size: 22px; font-weight: 500; line-height: 1; font-family: 'Syne', sans-serif; }
+.pri-stat-l { font-size: 10px; color: var(--muted); margin-top: 1px; }
+.pri-col-body { padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; max-height: 320px; overflow-y: auto; }
+.pri-col-body::-webkit-scrollbar { width: 3px; }
+.pri-col-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+.pri-deal {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--bg);
+  border-radius: var(--radius-sm);
+  border-left: 3px solid transparent;
+  transition: background 0.15s;
+}
+.pri-deal:hover { background: var(--border); }
+.pri-deal-left { flex: 1; min-width: 0; }
+.pri-deal-key { font-size: 10px; font-weight: 500; color: var(--muted); }
+.pri-deal-name { font-size: 12px; color: var(--text); margin: 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pri-deal-badge { font-size: 10px; padding: 2px 7px; border-radius: 10px; display: inline-block; margin-top: 4px; }
+.pri-deal-right { text-align: right; flex-shrink: 0; }
+.pri-deal-trader { font-size: 10px; color: var(--muted); }
+.pri-deal-val { font-size: 11px; font-weight: 500; color: var(--text); margin-top: 2px; }
+.pri-empty { font-size: 12px; color: var(--muted); text-align: center; padding: 20px 0; }
+
+/* FILTER BAR */
+.filter-bar {
+  background: var(--surface);
+  border: 0.5px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 20px;
+  margin-bottom: 20px;
+  display: none;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+.filter-bar.show { display: flex; }
+.filter-group { display: flex; flex-direction: column; gap: 5px; min-width: 140px; flex: 1; }
+.filter-group label { font-size: 10px; font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: 0.07em; }
+.filter-group select,
+.filter-group input[type="text"],
+.filter-group input[type="date"] {
+  font-family: 'DM Sans', sans-serif;
+  font-size: 12px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  border: 0.5px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  outline: none;
+  transition: border-color 0.15s;
+  width: 100%;
+  height: 34px;
+}
+.filter-group select:focus,
+.filter-group input:focus { border-color: var(--muted); background: var(--surface); }
+.filter-actions { display: flex; gap: 8px; align-items: flex-end; padding-bottom: 1px; }
+.filter-count {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  padding-bottom: 9px;
+}
+.filter-clear {
+  font-size: 11px;
+  padding: 7px 12px;
+  height: 34px;
+  border-radius: var(--radius-sm);
+  border: 0.5px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-family: 'DM Sans', sans-serif;
+  transition: background 0.15s;
+  white-space: nowrap;
+}
+.filter-clear:hover { background: var(--bg); }
+.filter-active-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: #C94E1E;
+  display: inline-block;
+  margin-left: 5px;
+  vertical-align: middle;
+}
+
+/* FOOTER */
+.footer {
+  margin-top: 32px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  color: var(--muted);
+  display: none;
+}
+.footer.show { display: flex; }
+
+/* INITIAL STATE */
+.initial-state {
+  text-align: center;
+  padding: 80px 32px;
+}
+.initial-state h2 {
+  font-family: 'Syne', sans-serif;
+  font-size: 22px;
+  font-weight: 600;
+  margin-bottom: 10px;
+  color: var(--text);
+}
+.initial-state p { font-size: 14px; color: var(--muted); line-height: 1.6; max-width: 460px; margin: 0 auto; }
+.initial-state .arrows {
+  font-size: 32px;
+  margin-bottom: 20px;
+  opacity: 0.4;
+}
+
+/* TOAST */
+.toast {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  background: var(--header);
+  color: white;
+  padding: 12px 18px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 0.25s, transform 0.25s;
+  pointer-events: none;
+  z-index: 999;
+  max-width: 320px;
+}
+.toast.show { opacity: 1; transform: translateY(0); }
+
+@media (max-width: 768px) {
+  .header { padding: 16px 20px; }
+  .header-controls input[type="text"] { width: 100%; }
+  .main { padding: 20px 16px; }
+  .summary { grid-template-columns: repeat(2, 1fr); }
+  .met-value { font-size: 22px; }
+}
+
+/* ── MOBILE RESPONSIVE ── */
+@media (max-width: 768px) {
+
+  /* Header */
+  .header { padding: 12px 16px; gap: 10px; }
+  .header-left { gap: 12px !important; }
+  .header-left h1 { font-size: 15px; }
+  .header-left p { font-size: 10px; }
+  .header-left > div[style] img,
+  .header-left > div[style] svg { height: 30px !important; }
+
+  /* Tabs */
+  .tabs-bar { padding: 0 16px; }
+  .tab-btn { font-size: 12px; padding: 8px 14px; }
+
+  /* Main */
+  .main { padding: 16px; }
+
+  /* Summary — 2x2 grid on mobile */
+  .sum-bar > div { flex-wrap: wrap !important; }
+  .sum-bar > div > div[style*="flex:1"] {
+    width: 50% !important;
+    flex: none !important;
+    box-sizing: border-box;
+    border-right: none !important;
+    border-bottom: 0.5px solid var(--border) !important;
+    padding: 12px 12px !important;
+  }
+  .sum-bar > div > div[style*="flex:1"]:nth-child(1),
+  .sum-bar > div > div[style*="flex:1"]:nth-child(3) { border-right: 0.5px solid var(--border) !important; }
+  .sum-bar > div > div[style*="flex:1"]:nth-child(3),
+  .sum-bar > div > div[style*="flex:1"]:nth-child(4) { border-bottom: none !important; }
+  .sum-bar > div > div span[style*="font-size:26px"] { font-size: 20px !important; }
+
+  /* Filter bar */
+  .filter-bar {
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+    padding: 12px 14px !important;
+  }
+  .filter-group { min-width: calc(50% - 8px) !important; flex: 1 1 calc(50% - 8px) !important; }
+  .filter-group:nth-child(3) { min-width: 100% !important; flex: 1 1 100% !important; }
+  .filter-actions { min-width: 100% !important; flex: 1 1 100% !important; justify-content: flex-end; }
+
+  /* Cards grid — 1 column */
+  .cards { grid-template-columns: 1fr !important; }
+  .card-body { min-height: 100px !important; padding: 14px 16px 14px !important; }
+  .card-num { font-size: 32px !important; top: 42px !important; }
+  .card-val { top: 82px !important; font-size: 12px !important; }
+  .card-top { height: 24px !important; }
+  .badge { font-size: 10px !important; padding: 3px 8px !important; }
+
+  /* Pipeline group list */
+  .deal-table { font-size: 11px; }
+  .d-key { min-width: 60px; }
+  .d-val, .d-date, .d-dept { display: none; }
+
+  /* Modal */
+  .modal-box { margin: 12px !important; }
+  .modal-header { padding: 14px 16px; }
+  .modal-body { padding: 12px 16px; }
+  .modal-row { font-size: 12px; }
+
+  /* Prioridades columns — stack */
+  .pri-cols { grid-template-columns: 1fr !important; }
+  .pri-col-body { max-height: 200px; }
+
+  /* Info panel */
+  #global-info-panel { padding: 14px 16px !important; }
+}
+
+@media (max-width: 480px) {
+  .header-left h1 { font-size: 13px; }
+  .filter-group { min-width: 100% !important; flex: 1 1 100% !important; }
+  .sum-flex { flex-wrap: wrap !important; }
+  .sum-flex > div { width: 50% !important; }
+}
+</style>
+</head>
+<body>
+
+
+<div class="login-overlay" id="login-overlay">
+  <div class="login-box">
+    <div class="login-logo">Pipeline de Deals</div>
+    <div class="login-sub">Acesso restrito — Agrolend</div>
+    <input type="password" id="login-input" placeholder="Senha" onkeydown="if(event.key==='Enter')doLogin()" autofocus>
+    <button class="login-btn" onclick="doLogin()">Entrar</button>
+    <div class="login-error" id="login-error"></div>
+  </div>
+</div>
+
+<div class="header">
+  <div class="header-left" style="display:flex;align-items:center;gap:20px">
+    <div style="background:#FFFFFF;border-radius:8px;padding:8px 12px;display:inline-flex;align-items:center"><img src="data:image/png;base64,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" style="height:40px;width:auto;display:block"></div>
+    <div style="width:1px;height:32px;background:rgba(255,255,255,0.15)"></div>
+    <div>
+      <h1>Pipeline de Deals</h1>
+      <p id="header-sub">Conecte o Google Sheets ou faça upload do Excel exportado do Jira</p>
+    </div>
+  </div>
+  <div class="header-controls">
+    <button class="btn btn-ghost" onclick="toggleInfoPanel()" style="padding:9px 12px;font-size:14px" title="Entender o pipeline">ⓘ</button>
+  </div>
+</div>
+
+
+<div id="global-info-panel" style="display:none;background:#fff;border-bottom:1px solid #E5E3DC;padding:20px 32px">
+  <div style="max-width:1400px;margin:0 auto">
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px">
+      <div>
+        <div style="font-size:11px;font-weight:500;text-transform:uppercase;letter-spacing:0.07em;color:#6B6860;margin-bottom:6px">Deal Inicial</div>
+        <div style="font-size:12px;color:#1A1A1A;line-height:1.6;margin-bottom:8px">Oportunidade recém-chegada, ainda na mão do trader. Ainda não passou por nenhuma etapa de aprovação.</div>
+        <div style="display:flex;flex-wrap:wrap;gap:4px"><span style="font-size:10px;padding:2px 7px;border-radius:10px;background:#FDF3E3;color:#7A4A0A;border:0.5px solid #F5C842">Novo Deal</span></div>
+      </div>
+      <div>
+        <div style="font-size:11px;font-weight:500;text-transform:uppercase;letter-spacing:0.07em;color:#6B6860;margin-bottom:6px">Crédito</div>
+        <div style="font-size:12px;color:#1A1A1A;line-height:1.6;margin-bottom:8px">Deal com documentação completa, em análise pelo time de crédito para avaliação de risco.</div>
+        <div style="display:flex;flex-wrap:wrap;gap:4px"><span style="font-size:10px;padding:2px 7px;border-radius:10px;background:#E8F2FC;color:#0A3D6B;border:0.5px solid #5BA8E5">Análise Crédito</span></div>
+      </div>
+      <div>
+        <div style="font-size:11px;font-weight:500;text-transform:uppercase;letter-spacing:0.07em;color:#6B6860;margin-bottom:6px">TS com Cliente</div>
+        <div style="font-size:12px;color:#1A1A1A;line-height:1.6;margin-bottom:8px">Crédito aprovado. A Term Sheet foi gerada e/ou enviada ao cliente aguardando aceite.</div>
+        <div style="display:flex;flex-wrap:wrap;gap:4px"><span style="font-size:10px;padding:2px 7px;border-radius:10px;background:#FCEEE8;color:#6B2710;border:0.5px solid #F07A55">Geração TS</span><span style="font-size:10px;padding:2px 7px;border-radius:10px;background:#FCEEE8;color:#6B2710;border:0.5px solid #F07A55">Envio/Aprovação TS</span></div>
+      </div>
+      <div>
+        <div style="font-size:11px;font-weight:500;text-transform:uppercase;letter-spacing:0.07em;color:#6B6860;margin-bottom:6px">Traders</div>
+        <div style="font-size:12px;color:#1A1A1A;line-height:1.6;margin-bottom:8px">Cliente aprovou a TS. Deal em execução interna percorrendo todas as etapas operacionais até o desembolso.</div>
+        <div style="display:flex;flex-wrap:wrap;gap:4px"><span style="font-size:10px;padding:2px 7px;border-radius:10px;background:#EAF5E2;color:#1E4D0A;border:0.5px solid #74BC45">Pendente Docs</span><span style="font-size:10px;padding:2px 7px;border-radius:10px;background:#EAF5E2;color:#1E4D0A;border:0.5px solid #74BC45">Garantias</span><span style="font-size:10px;padding:2px 7px;border-radius:10px;background:#EAF5E2;color:#1E4D0A;border:0.5px solid #74BC45">Validação XMLs</span><span style="font-size:10px;padding:2px 7px;border-radius:10px;background:#EAF5E2;color:#1E4D0A;border:0.5px solid #74BC45">Formalização</span><span style="font-size:10px;padding:2px 7px;border-radius:10px;background:#EAF5E2;color:#1E4D0A;border:0.5px solid #74BC45">F&P</span><span style="font-size:10px;padding:2px 7px;border-radius:10px;background:#EAF5E2;color:#1E4D0A;border:0.5px solid #74BC45">Desembolso</span><span style="font-size:10px;padding:2px 7px;border-radius:10px;background:#EAF5E2;color:#1E4D0A;border:0.5px solid #74BC45">Pós Desembolso</span></div>
+      </div>
+      <div>
+        <div style="font-size:11px;font-weight:500;text-transform:uppercase;letter-spacing:0.07em;color:#6B6860;margin-bottom:6px">Concluídos</div>
+        <div style="font-size:12px;color:#1A1A1A;line-height:1.6;margin-bottom:8px">Operação finalizada com sucesso. Desembolso realizado e todas as etapas concluídas.</div>
+        <div style="display:flex;flex-wrap:wrap;gap:4px"><span style="font-size:10px;padding:2px 7px;border-radius:10px;background:#E2F5EF;color:#0A4530;border:0.5px solid #3DC491">Concluído $</span></div>
+      </div>
+      <div>
+        <div style="font-size:11px;font-weight:500;text-transform:uppercase;letter-spacing:0.07em;color:#6B6860;margin-bottom:6px">Reprovado/Cancelado</div>
+        <div style="font-size:12px;color:#1A1A1A;line-height:1.6;margin-bottom:8px">Deal encerrado sem conclusão, por reprovação no crédito, desistência do cliente ou cancelamento interno.</div>
+        <div style="display:flex;flex-wrap:wrap;gap:4px"><span style="font-size:10px;padding:2px 7px;border-radius:10px;background:#FCEAEA;color:#6B0F0F;border:0.5px solid #F06060">Reprovado/Cancelado</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="tabs-bar">
+  <button class="tab-btn active" onclick="switchTab('pipeline')">Pipeline</button>
+  <button class="tab-btn" onclick="switchTab('prioridades')">Prioridades</button>
+</div>
+
+<div class="main">
+  <div id="tab-pipeline" class="tab-pane active">
+  <div id="initial-state" class="initial-state">
+    <div class="arrows">↑</div>
+    <h2>Nenhum dado carregado</h2>
+    <p>Os dados são atualizados periodicamente. Contacte o responsável para obter a versão mais recente.</p>
+  </div>
+
+  <div id="status-banner" class="status-banner"></div>
+
+  <div id="summary" class="summary"></div>
+  <div id="filter-bar" class="filter-bar">
+    <div class="filter-group">
+      <label>Trader</label>
+      <select id="f-trader" onchange="applyFilters()">
+        <option value="">Todos</option>
+      </select>
+    </div>
+    <div class="filter-group">
+      <label>Comercial</label>
+      <select id="f-comercial" onchange="applyFilters()">
+        <option value="">Todos</option>
+      </select>
+    </div>
+    <div class="filter-group" style="flex:2;min-width:180px">
+      <label>Cliente</label>
+      <input type="text" id="f-cliente" placeholder="Buscar cliente..." oninput="applyFilters()">
+    </div>
+    <div class="filter-group">
+      <label>Criado de</label>
+      <input type="date" id="f-de" onchange="applyFilters()">
+    </div>
+    <div class="filter-group">
+      <label>Criado até</label>
+      <input type="date" id="f-ate" onchange="applyFilters()">
+    </div>
+    <div class="filter-group" style="min-width:140px;flex:1">
+      <label>Tipo de operação</label>
+      <select id="f-tipo-op" onchange="applyFilters()">
+        <option value="">Todos</option>
+      </select>
+    </div>
+    <div class="filter-group" style="min-width:140px;flex:1">
+      <label>Etapa</label>
+      <select id="f-etapa" onchange="applyFilters()">
+        <option value="">Todas</option>
+      </select>
+    </div>
+    <div class="filter-actions">
+      <span class="filter-count" id="filter-count"></span>
+      <button class="filter-clear" onclick="clearFilters()">Limpar filtros</button>
+    </div>
+  </div>
+  <div id="cards" class="cards"></div>
+  <div id="footer" class="footer">
+    <span id="footer-left">—</span>
+    <span id="footer-right">—</span>
+  </div>
+  </div>
+
+  <div id="tab-prioridades" class="tab-pane">
+    <div id="pri-filter-bar" class="filter-bar">
+      <div class="filter-group">
+        <label>Trader</label>
+        <select id="pf-trader" onchange="applyPriFilters()">
+          <option value="">Todos</option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <label>Comercial</label>
+        <select id="pf-comercial" onchange="applyPriFilters()">
+          <option value="">Todos</option>
+        </select>
+      </div>
+      <div class="filter-group" style="flex:2;min-width:180px">
+        <label>Cliente</label>
+        <input type="text" id="pf-cliente" placeholder="Buscar cliente..." oninput="applyPriFilters()">
+      </div>
+      <div class="filter-group">
+        <label>Criado de</label>
+        <input type="date" id="pf-de" onchange="applyPriFilters()">
+      </div>
+      <div class="filter-group">
+        <label>Criado até</label>
+        <input type="date" id="pf-ate" onchange="applyPriFilters()">
+      </div>
+      <div class="filter-group" style="min-width:140px;flex:1">
+        <label>Tipo de operação</label>
+        <select id="pf-tipo-op" onchange="applyPriFilters()">
+          <option value="">Todos</option>
+        </select>
+      </div>
+      <div class="filter-group" style="min-width:140px;flex:1">
+        <label>Etapa</label>
+        <select id="pf-etapa" onchange="applyPriFilters()">
+          <option value="">Todas</option>
+        </select>
+      </div>
+      <div style="display:flex;align-items:flex-end;gap:10px;min-width:260px;flex:1.7">
+        <div class="filter-group" style="min-width:120px;flex:1">
+          <label>Prioridade</label>
+          <select id="pf-prioridade" onchange="applyPriFilters()">
+            <option value="">Todas</option>
+            <option value="Alta">Alta — esta semana</option>
+            <option value="Média">Média — sem. seguinte</option>
+            <option value="Baixa">Baixa — próx. semanas</option>
+          </select>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:5px">
+          <span class="filter-count" id="pri-filter-count" style="height:15px"></span>
+          <button class="filter-clear" onclick="clearPriFilters()">Limpar filtros</button>
+        </div>
+      </div>
+    </div>
+    <div id="pri-section" class="pri-section" style="margin-top:0">
+      <div class="pri-cols" id="pri-cols"></div>
+    </div>
+    <div id="pri-empty" style="display:none;text-align:center;padding:80px 0;color:var(--muted);font-size:14px">
+      Nenhum deal com prioridade preenchida ainda.
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<div class="modal-overlay" id="deal-modal" onclick="if(event.target===this)closeDealModal()">
+  <div class="modal-box">
+    <div class="modal-header">
+      <div class="modal-header-left">
+        <div class="modal-chave" id="m-chave"></div>
+        <div class="modal-name" id="m-name"></div>
+      </div>
+      <button class="modal-close" onclick="closeDealModal()">×</button>
+    </div>
+    <div class="modal-body" id="m-body"></div>
+  </div>
+</div>
+
+<script>
+const GROUPS = [
+  { name: 'Deal Inicial',        key: 'am', statuses: ['Novo Deal'] },
+  { name: 'Crédito',             key: 'bl', statuses: ['Análise Crédito'] },
+  { name: 'TS com Cliente',      key: 'co', statuses: ['Geração TS', 'Envio/Aprovação TS', 'Envio/Aprovação de TS', 'Geração de TS'] },
+  { name: 'Traders',             key: 'gr', statuses: ['Pendente Docs', 'Garantias', 'Validação XMLs', 'Formalização', 'F&P', 'Desembolso', 'Formalização pós desembolso', 'Cadastro', 'PLD', 'Geração Planilha Cálculo', 'Envio/Aprovação da Planilha', 'Revisão/Aprovação Crédito'] },
+  { name: 'Concluídos',          key: 'te', statuses: ['Concluído $', 'Concluido $', 'Concluído', 'Concluido'] },
+  { name: 'Reprovado/Cancelado', key: 're', statuses: ['Reprovado/Cancelado'] },
+];
+
+function firstName(name) {
+  if (!name) return name;
+  return name.trim().split(' ')[0];
+}
+
+function cssVar(key, type) { return `var(--c-${key}-${type})`; }
+
+function fmtBrl(v) {
+  const n = parseFloat(v);
+  if (!n || isNaN(n)) return '';
+  return 'R$ ' + n.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+}
+
+function fmtBrlShort(v) {
+  const n = parseFloat(v);
+  if (!n || isNaN(n)) return '—';
+  if (n >= 1e6) return 'R$ ' + (n / 1e6).toFixed(1).replace('.', ',') + 'M';
+  if (n >= 1e3) return 'R$ ' + (n / 1e3).toFixed(0) + 'K';
+  return 'R$ ' + n.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+}
+
+function showToast(msg, duration = 3500) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), duration);
+}
+
+function setStatus(msg) {
+  document.getElementById('initial-state').style.display = 'none';
+  document.getElementById('status-banner').textContent = msg;
+  document.getElementById('status-banner').classList.add('show');
+}
+
+function extractCsvUrl(url) {
+  const m = url.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+  if (!m) return null;
+  const g = url.match(/[#&?]gid=(\d+)/);
+  return `https://docs.google.com/spreadsheets/d/${m[1]}/export?format=csv&gid=${g ? g[1] : '0'}`;
+}
+
+const _APPS_SCRIPT_URL = 'https://script.google.com/a/macros/agrolend.agr.br/s/AKfycbzXkhXfepREoXqnqlkREkEJgbl0IOM63DxSbIoYpcxPastoSSJMxmqqZb_-Xm8IaEaXrQ/exec';
+
+async function loadSheets() {
+  setStatus('Carregando dados do Google Sheets...');
+  try {
+    const res = await fetch(_APPS_SCRIPT_URL);
+    if (!res.ok) throw new Error('Sem acesso (' + res.status + '). Verifique as permissões.');
+    const json = await res.json();
+    const rows = json.data;
+    if (!rows || rows.length === 0) throw new Error('Planilha vazia ou sem dados.');
+    const data = rows.map(row => {
+      if ('Estado' in row && !('Status' in row)) row['Status'] = row['Estado'];
+      if ('Status' in row && !('Estado' in row)) row['Estado'] = row['Status'];
+      return row;
+    });
+    render(data);
+    showToast('Google Sheets: ' + data.length + ' deals carregados.');
+  } catch (e) {
+    setStatus('');
+    document.getElementById('status-banner').classList.remove('show');
+    document.getElementById('initial-state').style.display = 'block';
+    showToast('Erro: ' + e.message, 5000);
+  }
+}
+
+function loadExcel(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  setStatus('Lendo arquivo...');
+  const reader = new FileReader();
+  reader.onerror = () => { showToast('Erro ao ler o arquivo. Tente novamente.', 5000); setStatus(''); };
+  reader.onload = e => {
+    try {
+      const wb = XLSX.read(e.target.result, { type: 'array', cellDates: true });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      let data = XLSX.utils.sheet_to_json(ws, { defval: '', raw: false, dateNF: 'yyyy-mm-dd' });
+      data = data.map(r => {
+        const row = {};
+        Object.keys(r).forEach(k => {
+          var v = r[k];
+          if (v === null || v === undefined) { row[k] = ''; }
+          else if (v instanceof Date) {
+            var y = v.getFullYear(), m = String(v.getMonth()+1).padStart(2,'0'), dd = String(v.getDate()).padStart(2,'0');
+            row[k] = y + '-' + m + '-' + dd;
+          } else { row[k] = String(v); }
+        });
+        if ('Estado' in row && !('Status' in row)) row['Status'] = row['Estado'];
+        if ('Status' in row && !('Estado' in row)) row['Estado'] = row['Status'];
+        return row;
+      });
+      if (data.length === 0) { showToast('Arquivo vazio ou formato inválido.', 5000); return; }
+      document.getElementById('status-banner').classList.remove('show');
+      render(data);
+      showToast(`${data.length} deals carregados de "${file.name}".`);
+    } catch (err) {
+      showToast('Erro: ' + err.message, 5000);
+      setStatus('');
+    }
+  };
+  reader.readAsArrayBuffer(file);
+  event.target.value = '';
+}
+
+function render(data, updateFilters = true) {
+  document.getElementById('initial-state').style.display = 'none';
+  document.getElementById('status-banner').classList.remove('show');
+  data = data.map(function(d) {
+    var c = (d['Comercial'] || '').trim();
+    if (c) d = Object.assign({}, d, { 'Comercial': c.split(' ')[0] });
+    var criado = d['Criado'];
+    if (criado) {
+      if (criado instanceof Date) {
+        var y = criado.getFullYear(), m = String(criado.getMonth()+1).padStart(2,'0'), dd = String(criado.getDate()).padStart(2,'0');
+        criado = y + '-' + m + '-' + dd;
+      } else {
+        criado = String(criado).substring(0, 10);
+      }
+      d = Object.assign({}, d, { 'Criado': criado });
+    }
+    return d;
+  });
+  if (updateFilters) {
+    _allData = data;
+    _allPriData = data;
+    populateFilters(data);
+    populatePriFilters(data);
+    document.getElementById('filter-bar').classList.add('show');
+  }
+
+  const grouped = GROUPS.map(g => {
+    const deals = data.filter(d => g.statuses.some(s => (d['Status'] || d['Estado'] || '').toString().trim() === s));
+    const total = deals.reduce((s, d) => s + (parseFloat(d['Valor da operação']) || 0), 0);
+    const traders = {}, comerciais = {};
+    deals.forEach(d => {
+      const t = (d['Trader'] || '').toString().trim() || 'N/A';
+      const c = (d['Comercial'] || '').toString().trim() || 'N/A';
+      traders[t] = (traders[t] || 0) + 1;
+      comerciais[c] = (comerciais[c] || 0) + 1;
+    });
+    return { ...g, deals, total, traders, comerciais };
+  });
+
+  const active = grouped.slice(0, 4).reduce((s, g) => s + g.deals.length, 0);
+  const activeVal = grouped.slice(0, 4).reduce((s, g) => s + g.total, 0);
+  const concluded = grouped[4].deals.length;
+  const concludedVal = grouped[4].total;
+  const reproved = grouped[5].deals.length;
+  const reprovedVal = grouped[5].total;
+  const total = data.length;
+  const totalVal = grouped.reduce((s, g) => s + g.total, 0);
+
+  const pct = (n, d) => d > 0 ? Math.round(n / d * 100) : 0;
+  const pctActiveN = pct(active, total);
+  const pctActiveV = pct(activeVal, totalVal);
+  const pctConcludedN = pct(concluded, total);
+  const pctConcludedV = pct(concludedVal, totalVal);
+  const pctReprovedN = pct(reproved, total);
+  const pctReprovedV = pct(reprovedVal, totalVal);
+
+  const sumEl = document.getElementById('summary');
+  const _totalInt = Math.round(totalVal/1e6);
+  const fmtM = v => 'R$ ' + (Math.round(v/1e5)/10).toFixed(1).replace('.',',') + 'M';
+  const fmtMshort = v => 'R$ ' + Math.round(v/1e6) + 'M';
+
+  const CELL = 'flex:1;padding:14px 16px;border-right:.5px solid var(--border)';
+  const CELL_E = 'flex:1;padding:14px 16px';
+  const LBL = 'font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px;display:block';
+  const G2 = 'display:grid;grid-template-columns:auto auto;gap:4px 8px;width:fit-content';
+  const NUM = 'font-family:Syne,sans-serif;font-size:26px;font-weight:700;color:var(--text);line-height:1.2;font-variant-numeric:lining-nums tabular-nums';
+  const VAL = 'font-size:12px;color:var(--muted);white-space:nowrap;line-height:1.8';
+  const badge = (txt,bg,tx) => `<span style="font-size:11px;font-weight:500;padding:2px 8px;border-radius:20px;background:${bg};color:${tx};white-space:nowrap;align-self:center">${txt}</span>`;
+  const vbadge = (txt,bg,tx) => `<span style="font-size:10px;font-weight:500;padding:1px 7px;border-radius:20px;background:${bg};color:${tx};white-space:nowrap;align-self:center">${txt}</span>`;
+
+  sumEl.innerHTML = `<div style="display:flex;width:100%;flex-wrap:wrap">
+    <div style="${CELL}">
+      <span style="${LBL}">Em pipeline</span>
+      <div style="${G2}">
+        <span style="${NUM}">${active}</span>${badge(pctActiveN+'%','#E8F2FC','#0A3D6B')}
+        <span style="${VAL}">${fmtM(activeVal)}</span>${vbadge(pctActiveV+'%','#E8F2FC','#0A3D6B')}
+      </div>
+    </div>
+    <div style="${CELL}">
+      <span style="${LBL}">Concluídos</span>
+      <div style="${G2}">
+        <span style="${NUM}">${concluded}</span>${badge(pctConcludedN+'%','#EAF3DE','#27500A')}
+        <span style="${VAL}">${fmtM(concludedVal)}</span>${vbadge(pctConcludedV+'%','#EAF3DE','#27500A')}
+      </div>
+    </div>
+    <div style="${CELL}">
+      <span style="${LBL}">Reprovados</span>
+      <div style="${G2}">
+        <span style="${NUM}">${reproved}</span>${badge(pctReprovedN+'%','#FCEAEA','#6B0F0F')}
+        <span style="${VAL}">${fmtM(reprovedVal)}</span>${vbadge(pctReprovedV+'%','#FCEAEA','#6B0F0F')}
+      </div>
+    </div>
+    <div style="${CELL_E}">
+      <span style="${LBL}">Volume total</span>
+      <div style="${G2}">
+        <span style="${NUM}">${_totalInt}M</span><span></span>
+        <span style="${VAL}">${total} deals</span><span></span>
+      </div>
+    </div>
+  </div>`;
+  sumEl.classList.add('show');
+
+  const cardsEl = document.getElementById('cards');
+  cardsEl.innerHTML = grouped.map(buildCard).join('');
+  cardsEl.classList.add('show');
+
+  const now = new Date().toLocaleString('pt-BR');
+  document.getElementById('footer-left').textContent = `${total} deals carregados`;
+  document.getElementById('footer-right').textContent = `Última atualização: ${now}`;
+  document.getElementById('footer').classList.add('show');
+  document.getElementById('header-sub').textContent = `Atualizado em ${now}`;
+  renderPrioridades(data);
+}
+
+
+const GROUP_INFO = {
+  am: {
+    desc: 'Oportunidade recém-chegada, ainda na mão do trader. Nenhuma análise interna foi iniciada. O deal existe mas ainda não passou por nenhuma etapa de aprovação.',
+    statuses: ['Novo Deal', 'Pendente Docs']
+  },
+  bl: {
+    desc: 'Deal com documentação completa, em análise pelo time de crédito para avaliação de risco, cedente e sacados antes de aprovar ou reprovar o avanço.',
+    statuses: ['Análise Crédito']
+  },
+  co: {
+    desc: 'Crédito aprovado internamente. A Term Sheet foi gerada e/ou enviada ao cliente, aguardando aceite. A bola está com o cliente.',
+    statuses: ['Geração TS', 'Envio/Aprovação de TS']
+  },
+  gr: {
+    desc: 'Cliente aprovou a TS. Deal de volta para dentro percorrendo todas as etapas operacionais internas até o desembolso.',
+    statuses: ['Pendente Docs', 'Validação XMLs', 'Geração Planilha Cálculo', 'Envio/Aprovação da Planilha', 'Cadastro', 'PLD', 'Garantias', 'Revisão/Aprovação Crédito', 'Formalização', 'F&P', 'Desembolso', 'Formalização Pós Desembolso']
+  },
+  te: {
+    desc: 'Operação finalizada com sucesso. Desembolso realizado e todas as etapas concluídas.',
+    statuses: ['Concluído $']
+  },
+  re: {
+    desc: 'Deal encerrado sem conclusão, seja por reprovação no crédito, desistência do cliente ou cancelamento interno.',
+    statuses: ['Reprovado/Cancelado']
+  }
+};
+
+function toggleInfo(i, key) {
+  const panel = document.getElementById('info-panel' + i);
+  if (!panel) return;
+  const isOpen = panel.classList.contains('show');
+  document.querySelectorAll('.info-panel').forEach(p => p.classList.remove('show'));
+  if (!isOpen) panel.classList.add('show');
+}
+
+const STATUS_META = {
+  'Novo Deal':                    { dept: 'Trader',     tipo: 'interno' },
+  'Pendente Docs':                { dept: 'Trader',     tipo: 'interno' },
+  'Análise Crédito':              { dept: 'Crédito',    tipo: 'interno' },
+  'Geração TS':                   { dept: 'Operações',  tipo: 'interno' },
+  'Envio/Aprovação TS':           { dept: 'Trader',     tipo: 'externo' },
+  'Envio/Aprovação de TS':        { dept: 'Trader',     tipo: 'externo' },
+  'Validação XMLs':               { dept: 'Trader',     tipo: 'interno' },
+  'Geração Planilha Cálculo':     { dept: 'Operações',  tipo: 'interno' },
+  'Envio/Aprovação da Planilha':  { dept: 'Trader',     tipo: 'interno' },
+  'Cadastro':                     { dept: 'Cadastro',   tipo: 'interno' },
+  'PLD':                          { dept: 'PLD',        tipo: 'interno' },
+  'Garantias':                    { dept: 'Garantias',  tipo: 'interno' },
+  'Revisão/Aprovação Crédito':    { dept: 'Crédito',    tipo: 'interno' },
+  'Formalização':                 { dept: 'Jurídico',   tipo: 'interno' },
+  'F&P':                          { dept: 'Cadastro',   tipo: 'interno' },
+  'Desembolso':                   { dept: 'Financeiro', tipo: 'interno' },
+  'Formalização pós desembolso':  { dept: 'Trader',     tipo: 'interno' },
+  'Concluído $':                  { dept: '—',          tipo: 'interno' },
+  'Reprovado/Cancelado':          { dept: '—',          tipo: 'interno' },
+};
+
+function getDRow(d, showDept = false) {
+  const st = (d['Status'] || d['Estado'] || d['Estado'] || '').trim();
+  const meta = STATUS_META[st] || { dept: '—', tipo: 'interno' };
+  const t = (d['Trader'] || '').trim();
+  const c = (d['Comercial'] || '').trim();
+  const rawDate = String(d['Criado'] || '').substring(0, 10);
+  const fmtDate = rawDate ? rawDate.split('-').reverse().join('/') : '—';
+  return `<tr class="d-row" data-trader="${t}" data-comercial="${c}" data-tipo="${meta.tipo}" data-dept="${meta.dept}" onclick="openDealModal('${d['Chave']}')" style="cursor:pointer">
+    <td class="d-key">${d['Chave'] || '—'}</td>
+    <td class="d-name">${d['Resumo'] || '—'}</td>
+    <td class="d-val">${fmtBrlShort(d['Valor da operação'])}</td>
+    <td class="d-date">${fmtDate}</td>
+    ${showDept ? `<td class="d-dept">${meta.dept !== '—' ? meta.dept : ''}</td>` : ''}
+  </tr>`;
+}
+
+function buildDealSection(deals, showDept = false) {
+  if (!deals.length) return '<span style="font-size:12px;color:var(--muted)">Nenhum deal</span>';
+  const rows = deals.map(d => getDRow(d, showDept)).join('');
+  return `<table class="deal-table"><tbody>${rows}</tbody></table>`;
+}
+
+function buildCard(g, i) {
+  const bg = cssVar(g.key, 'bg'), tx = cssVar(g.key, 'tx'), bar = cssVar(g.key, 'bar'), bd = cssVar(g.key, 'bd');
+  const maxT = Math.max(...Object.values(g.traders), 1);
+  const maxC = Math.max(...Object.values(g.comerciais), 1);
+
+  const tBars = Object.entries(g.traders).sort((a, b) => b[1] - a[1]).map(([n, c]) => `
+    <div class="bar-row">
+      <span class="bar-lbl clickable" onclick="filterDeals(${i},'trader','${n.replace(/'/g,"\'")}',this)">${n}</span>
+      <div class="bar-track"><div class="bar-fill" style="width:${Math.round(c / maxT * 100)}%;background:${bar}"></div></div>
+      <span class="bar-n">${c}</span>
+    </div>`).join('');
+
+  const cBars = Object.entries(g.comerciais).sort((a, b) => b[1] - a[1]).map(([n, c]) => `
+    <div class="bar-row">
+      <span class="bar-lbl clickable" onclick="filterDeals(${i},'comercial','${n.replace(/'/g,"\'")}',this)">${n}</span>
+      <div class="bar-track"><div class="bar-fill" style="width:${Math.round(c / maxC * 100)}%;background:${bar}"></div></div>
+      <span class="bar-n">${c}</span>
+    </div>`).join('');
+
+  const hasDetail = g.deals.length > 0;
+
+  return `
+    <div class="card" id="card${i}" data-key="${g.key}" data-bar="${bar}">
+      <div class="card-accent" style="background:${bd}"></div>
+      <div class="card-body" onclick="${hasDetail ? `toggleCard(${i})` : ''}">
+        <div class="card-top">
+          <span class="badge" style="background:${bg};color:${tx}">${g.name}</span>
+          ${hasDetail ? `<div class="toggle-btn" id="tb${i}">▾</div>` : ''}
+        </div>
+        <div class="card-num" style="color:${bar}">${g.deals.length}</div>
+        <div class="card-val">${g.total > 0 ? fmtBrl(g.total) : 'Sem valor registrado'}</div>
+      </div>
+      ${hasDetail ? `
+      <div class="expand" id="exp${i}">
+        <div class="expand-inner">
+          ${tBars ? `<div class="sec-title">Por Trader</div><div id="t-bars${i}">${tBars}</div>` : ''}
+          ${cBars ? `<div class="sec-title">Por Comercial</div><div id="c-bars${i}">${cBars}</div>` : ''}
+          <div class="sec-title" id="dl-title${i}">Deals (${g.deals.length})</div>
+          <div id="filter-badge${i}" style="display:none"></div>
+          <div class="deal-list" id="dl${i}">${buildDealSection(g.deals, g.key === 'gr')}</div>
+        </div>
+      </div>` : ''}
+    </div>`;
+}
+
+function updateBars(i, rows, barColor) {
+  const tWrap = document.getElementById('t-bars' + i);
+  const cWrap = document.getElementById('c-bars' + i);
+  function esc(s) { return s.replace(/'/g, "\\'"); }
+  function barHtml(tipo, n, c, mx, display) {
+    var label = display !== undefined ? display : n;
+    return '<div class="bar-row"><span class="bar-lbl clickable" onclick="filterDeals(' + i + ',\'' + tipo + '\',\'' + esc(n) + '\')">' + label + '</span><div class="bar-track"><div class="bar-fill" style="width:' + Math.round(c/mx*100) + '%;background:' + barColor + '"></div></div><span class="bar-n">' + c + '</span></div>';
+  }
+  if (tWrap) {
+    const tc = {};
+    rows.forEach(function(r) { var v = r.getAttribute('data-trader') || 'N/A'; tc[v] = (tc[v]||0)+1; });
+    const mx = Math.max.apply(null, Object.values(tc).concat([1]));
+    tWrap.innerHTML = Object.entries(tc).sort(function(a,b){return b[1]-a[1];}).map(function(e){ return barHtml('trader', e[0], e[1], mx); }).join('');
+  }
+  if (cWrap) {
+    const cc = {};
+    rows.forEach(function(r) { var v = r.getAttribute('data-comercial') || 'N/A'; cc[v] = (cc[v]||0)+1; });
+    const mx = Math.max.apply(null, Object.values(cc).concat([1]));
+    cWrap.innerHTML = Object.entries(cc).sort(function(a,b){return b[1]-a[1];}).map(function(e){ return barHtml('comercial', e[0], e[1], mx, firstName(e[0])); }).join('');
+  }
+}
+
+
+function filterDeals(i, tipo, nome) {
+  const list  = document.getElementById('dl' + i);
+  const badge = document.getElementById('filter-badge' + i);
+  const title = document.getElementById('dl-title' + i);
+  const card  = document.getElementById('card' + i);
+  if (!list || !card) return;
+
+  const barColor  = card.dataset.bar || '#888';
+  const allRows   = [...list.querySelectorAll('.d-row')];
+  const isToggle  = card.dataset.filterTipo === tipo && card.dataset.filterNome === nome;
+
+  card.dataset.filterTipo = '';
+  card.dataset.filterNome = '';
+
+  if (isToggle) {
+    allRows.forEach(r => r.classList.remove('hidden'));
+    badge.style.display = 'none';
+    title.textContent = 'Deals (' + allRows.length + ')';
+    updateBars(i, allRows, barColor);
+    return;
+  }
+
+  card.dataset.filterTipo = tipo;
+  card.dataset.filterNome = nome;
+
+  const attr = tipo === 'trader' ? 'data-trader' : 'data-comercial';
+  const visibleRows = allRows.filter(r => r.getAttribute(attr) === nome);
+  allRows.forEach(r => r.classList.toggle('hidden', r.getAttribute(attr) !== nome));
+
+  title.textContent = 'Deals (' + visibleRows.length + ')';
+  const label = tipo === 'trader' ? 'Trader' : 'Comercial';
+  badge.style.display = 'block';
+  badge.innerHTML = '<span class="filter-badge" onclick="filterDeals(' + i + ',\'' + tipo + '\',' + JSON.stringify(nome) + ')"><span class="x">×</span> ' + label + ': ' + nome + '</span>';
+
+  updateBars(i, visibleRows, barColor);
+}
+function toggleCard(i) {
+  const exp = document.getElementById('exp' + i);
+  const tb = document.getElementById('tb' + i);
+  if (!exp) return;
+  const open = exp.style.maxHeight && exp.style.maxHeight !== '0px';
+  exp.style.maxHeight = open ? '0' : '1200px';
+  tb.classList.toggle('open', !open);
+}
+
+const PRELOADED = [{"Chave": "CDR-139", "Resumo": "CIBRA DOLAR (CROSS)", "Cedente CNPJ": "", "Tipo de operação": "CROSS (Cessão sem regresso em USD)", "Valor da operação": "100.0", "Estado": "Novo Deal", "Comercial": "Carlos Fagundes", "Trader": "Felipe", "Criado": "2026-04-15", "Prioridade": "Alta"}, {"Chave": "CDR-129", "Resumo": "MOSAIC FERTILIZANTES P&K LTDA + SACADOS", "Cedente CNPJ": "", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "6400000.0", "Estado": "Análise Crédito", "Comercial": "Carlos Fagundes", "Trader": "Felipe", "Criado": "2026-04-15", "Prioridade": "Média"}, {"Chave": "CDR-127", "Resumo": "ADITAMENTO À CONFISSÃO DE DÍVIDA - FERTI SOLO", "Cedente CNPJ": "", "Tipo de operação": "Aditamento", "Valor da operação": "", "Estado": "Geração Planilha Cálculo", "Comercial": "", "Trader": "", "Criado": "2026-04-15", "Prioridade": ""}, {"Chave": "CDR-126", "Resumo": "RIZOBACTER DO BRASIL LTDA", "Cedente CNPJ": "02.517.482/0001-87", "Tipo de operação": "KEEP (Cessão com regresso)", "Valor da operação": "1000000.0", "Estado": "Análise Crédito", "Comercial": "João Soares", "Trader": "Eduardo", "Criado": "2026-04-14", "Prioridade": "Média"}, {"Chave": "CDR-124", "Resumo": "BAYER + DISAM", "Cedente CNPJ": "", "Tipo de operação": "Forfating (Desembolso na Indústria)", "Valor da operação": "30000000.0", "Estado": "Reprovado/Cancelado", "Comercial": "Carlos Fagundes", "Trader": "Felipe", "Criado": "2026-04-14", "Prioridade": ""}, {"Chave": "CDR-123", "Resumo": "BIENCE AGRISCIENCE LTDA", "Cedente CNPJ": "53.867.572/0001-39", "Tipo de operação": "KEEP (Cessão com regresso)", "Valor da operação": "60000000.0", "Estado": "Análise Crédito", "Comercial": "André Luz", "Trader": "Eduardo", "Criado": "2026-04-14", "Prioridade": "Média"}, {"Chave": "CDR-122", "Resumo": "MOSAIC FERTILIZANTES DO BRASIL LTDA + ACP", "Cedente CNPJ": "61.156.501/0001-56", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "1184994.15", "Estado": "Geração TS", "Comercial": "Carlos Fagundes", "Trader": "Felipe", "Criado": "2026-04-14", "Prioridade": "Alta"}, {"Chave": "CDR-121", "Resumo": "ACORDO JUDICIAL_ ANTONIO HIDALGO_ 3718", "Cedente CNPJ": "", "Tipo de operação": "Acordo Judicial", "Valor da operação": "", "Estado": "Geração Planilha Cálculo", "Comercial": "", "Trader": "", "Criado": "2026-04-14", "Prioridade": "Média"}, {"Chave": "CDR-120", "Resumo": "ACORDO JUDICIAL_ DIEGO HIDALGO_ 3719", "Cedente CNPJ": "", "Tipo de operação": "Acordo Judicial", "Valor da operação": "62.163", "Estado": "Geração Planilha Cálculo", "Comercial": "", "Trader": "", "Criado": "2026-04-14", "Prioridade": "Média"}, {"Chave": "CDR-119", "Resumo": "PRECISAO RURAL - COM. DE PROD. AGROPECUARIA LTDA", "Cedente CNPJ": "04.494.690/0001-33", "Tipo de operação": "KEEP (Cessão com regresso)", "Valor da operação": "3200000.0", "Estado": "Análise Crédito", "Comercial": "João Soares", "Trader": "Kaue", "Criado": "2026-04-14", "Prioridade": "Alta"}, {"Chave": "CDR-118", "Resumo": "LEONICE APARECIDA PITTERI PINTO - ACORDO JUDICIAL", "Cedente CNPJ": "764.385.891-87", "Tipo de operação": "Acordo Judicial", "Valor da operação": "594633.17", "Estado": "Geração Planilha Cálculo", "Comercial": "João Soares", "Trader": "Kaue", "Criado": "2026-04-13", "Prioridade": "Média"}, {"Chave": "CDR-117", "Resumo": "AGRONELLI AGROINDUSTRIA LTDA", "Cedente CNPJ": "10.208.566/0001-67", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "13000000.0", "Estado": "Análise Crédito", "Comercial": "Erick Santos", "Trader": "Eduardo", "Criado": "2026-04-13", "Prioridade": "Média"}, {"Chave": "CDR-116", "Resumo": "FAZENDÃO + BE8", "Cedente CNPJ": "", "Tipo de operação": "KEEP (Cessão com regresso)", "Valor da operação": "15000000.0", "Estado": "Reprovado/Cancelado", "Comercial": "André Luz", "Trader": "Eduardo", "Criado": "2026-04-13", "Prioridade": ""}, {"Chave": "CDR-115", "Resumo": "GECAL + CORURIPE", "Cedente CNPJ": "20.302.873/0001-66", "Tipo de operação": "KEEP (Cessão com regresso)", "Valor da operação": "1500000.0", "Estado": "Análise Crédito", "Comercial": "Erick Santos", "Trader": "Eduardo", "Criado": "2026-04-13", "Prioridade": "Média"}, {"Chave": "CDR-114", "Resumo": "OPCAO AGRO LTDA", "Cedente CNPJ": "08.602.289/0001-20", "Tipo de operação": "KEEP (Cessão com regresso)", "Valor da operação": "", "Estado": "Novo Deal", "Comercial": "Erick Santos", "Trader": "Eduardo", "Criado": "2026-04-13", "Prioridade": "Média"}, {"Chave": "CDR-113", "Resumo": "GECAL + COOPAMA", "Cedente CNPJ": "20.302.873/0001-66", "Tipo de operação": "KEEP (Cessão com regresso)", "Valor da operação": "2000000.0", "Estado": "Geração TS", "Comercial": "Erick Santos", "Trader": "Eduardo", "Criado": "2026-04-13", "Prioridade": "Média"}, {"Chave": "CDR-112", "Resumo": "CEREAL OURO SEMENTES", "Cedente CNPJ": "04.712.017/0001-22", "Tipo de operação": "KEEP (Cessão com regresso)", "Valor da operação": "10000000.0", "Estado": "Geração TS", "Comercial": "André Luz", "Trader": "Eduardo", "Criado": "2026-04-13", "Prioridade": "Média"}, {"Chave": "CDR-111", "Resumo": "GREEN HAS DO BRASIL LTDA", "Cedente CNPJ": "18.738.466/0001-54", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "1200000.0", "Estado": "Pendente Docs", "Comercial": "Erick Santos", "Trader": "Kaue", "Criado": "2026-04-13", "Prioridade": "Baixa"}, {"Chave": "CDR-110", "Resumo": "UNION AGRO S.A.", "Cedente CNPJ": "01.149.282/0002-37", "Tipo de operação": "KEEP (Cessão com regresso)", "Valor da operação": "10000000.0", "Estado": "Pendente Docs", "Comercial": "Erick Santos", "Trader": "Kaue", "Criado": "2026-04-10", "Prioridade": "Baixa"}, {"Chave": "CDR-109", "Resumo": "TOTAL BIOTECNOLOGIA INDUSTRIA E COMERCIO LTDA + SACADOS", "Cedente CNPJ": "07.483.401/0001-99", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "2078839.36", "Estado": "Concluído $", "Comercial": "Carlos Fagundes", "Trader": "Felipe", "Criado": "2026-04-10", "Prioridade": ""}, {"Chave": "CDR-108", "Resumo": "TRACBEL SA + CAMBER", "Cedente CNPJ": "17.312.448/0001-43", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "6000000.0", "Estado": "Geração TS", "Comercial": "João Soares", "Trader": "Kaue", "Criado": "2026-04-09", "Prioridade": "Média"}, {"Chave": "CDR-107", "Resumo": "OURO SAFRA S/A", "Cedente CNPJ": "", "Tipo de operação": "KEEP (Cessão com regresso)", "Valor da operação": "10000000.0", "Estado": "Análise Crédito", "Comercial": "Carlos Fagundes", "Trader": "Kaue", "Criado": "2026-04-09", "Prioridade": "Média"}, {"Chave": "CDR-106", "Resumo": "AGRO IMPORT DO BRASIL LTDA", "Cedente CNPJ": "05.625.220/0001-24", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "7150000.0", "Estado": "Geração TS", "Comercial": "Erick Santos", "Trader": "Kaue", "Criado": "2026-04-09", "Prioridade": "Média"}, {"Chave": "CDR-105", "Resumo": "ADITAMENTO DIEGO BURGEL - AVAL ALBAUGH + AGRODINAMICA", "Cedente CNPJ": "", "Tipo de operação": "Confissão Dívida", "Valor da operação": "1207336.4", "Estado": "F&P", "Comercial": "João Soares", "Trader": "Kaue", "Criado": "2026-04-07", "Prioridade": "Alta"}, {"Chave": "CDR-103", "Resumo": "YAFO AGRO LTDA + USINA MORENO", "Cedente CNPJ": "", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "3500000.0", "Estado": "Reprovado/Cancelado", "Comercial": "João Soares", "Trader": "Kaue", "Criado": "2026-04-01", "Prioridade": ""}, {"Chave": "CDR-102", "Resumo": "ANDERMATT DO BRASIL SOLUCOES BIOLOGICAS LTDA", "Cedente CNPJ": "", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "5000000.0", "Estado": "Reprovado/Cancelado", "Comercial": "João Soares", "Trader": "Eduardo", "Criado": "2026-04-01", "Prioridade": ""}, {"Chave": "CDR-101", "Resumo": "BAYER S.A + COPAGRIL", "Cedente CNPJ": "", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "15000000.0", "Estado": "Geração TS", "Comercial": "Carlos Fagundes", "Trader": "Felipe", "Criado": "2026-04-01", "Prioridade": "Média"}, {"Chave": "CDR-100", "Resumo": "TOTAL BIOTECNOLOGIA INDUSTRIA E COMERCIO LTDA + KOPPERT", "Cedente CNPJ": "", "Tipo de operação": "Risk Sharing", "Valor da operação": "34000000.0", "Estado": "Geração TS", "Comercial": "Carlos Fagundes", "Trader": "Felipe", "Criado": "2026-04-01", "Prioridade": "Baixa"}, {"Chave": "CDR-99", "Resumo": "Mosaic + Cibra", "Cedente CNPJ": "", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "40000000.0", "Estado": "Reprovado/Cancelado", "Comercial": "Carlos Fagundes", "Trader": "Felipe", "Criado": "2026-04-01", "Prioridade": ""}, {"Chave": "CDR-98", "Resumo": "YARA BRASIL FERTILIZANTES SA + OURO SAFRA", "Cedente CNPJ": "", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "50000000.0", "Estado": "Reprovado/Cancelado", "Comercial": "Carlos Fagundes", "Trader": "Felipe", "Criado": "2026-04-01", "Prioridade": ""}, {"Chave": "CDR-97", "Resumo": "DE SANGOSSE AGROQUIMICA LTDA", "Cedente CNPJ": "", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "3780000.0", "Estado": "Geração TS", "Comercial": "João Soares", "Trader": "Kaue", "Criado": "2026-04-01", "Prioridade": "Baixa"}, {"Chave": "CDR-96", "Resumo": "CONFISSÃO DE DIVIDA - SETOR AGRO COM E REP DE GRAOS E INSUMOS AGRICOLAS LTDA", "Cedente CNPJ": "17.263.941/0001-10", "Tipo de operação": "Confissão Dívida", "Valor da operação": "225130.0", "Estado": "Formalização pós desembolso", "Comercial": "André Luz", "Trader": "Eduardo", "Criado": "2026-03-31", "Prioridade": "Baixa"}, {"Chave": "CDR-95", "Resumo": "MOSAIC FERTILIZANTES DO BRASIL LTDA (SACADO - BEM BRASIL)", "Cedente CNPJ": "61.156.501/0001-56", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "1223175.0", "Estado": "Concluído $", "Comercial": "Carlos Fagundes", "Trader": "Felipe", "Criado": "2026-03-30", "Prioridade": ""}, {"Chave": "CDR-94", "Resumo": "AGROPECUARIA ZECAO LTDA", "Cedente CNPJ": "13.668.053/0001-27", "Tipo de operação": "KEEP (Cessão com regresso)", "Valor da operação": "2000000.0", "Estado": "Geração TS", "Comercial": "João Soares", "Trader": "Kaue", "Criado": "2026-03-25", "Prioridade": "Média"}, {"Chave": "CDR-93", "Resumo": "DREAMFERTIL FERTILIZANTES LTDA", "Cedente CNPJ": "43.086.234/0001-06", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "5000000.0", "Estado": "Reprovado/Cancelado", "Comercial": "Erick Santos", "Trader": "Kaue", "Criado": "2026-03-25", "Prioridade": ""}, {"Chave": "CDR-92", "Resumo": "SIPCAM NICHINO BRASIL S.A.", "Cedente CNPJ": "23.361.306/0001-79", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "10000000.0", "Estado": "Novo Deal", "Comercial": "Erick Santos", "Trader": "Kaue", "Criado": "2026-03-25", "Prioridade": "Baixa"}, {"Chave": "CDR-91", "Resumo": "C.VALE - COOPERATIVA AGROINDUSTRIAL", "Cedente CNPJ": "77.863.223/0001-07", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "20000000.0", "Estado": "Novo Deal", "Comercial": "João Soares", "Trader": "Kaue", "Criado": "2026-03-25", "Prioridade": "Baixa"}, {"Chave": "CDR-90", "Resumo": "SUPREMA COMERCIO DE MAQUINAS LTDA", "Cedente CNPJ": "15.671.525/0001-26", "Tipo de operação": "KEEP (Cessão com regresso)", "Valor da operação": "2000000.0", "Estado": "Novo Deal", "Comercial": "André Luz", "Trader": "Kaue", "Criado": "2026-03-25", "Prioridade": "Baixa"}, {"Chave": "CDR-89", "Resumo": "BIOTA INNOVATIONS INDUSTRIA E COMERCIO DE BIOPRODUTOS LTDA", "Cedente CNPJ": "29.194.673/0001-01", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "10000000.0", "Estado": "Pendente Docs", "Comercial": "Erick Santos", "Trader": "Kaue", "Criado": "2026-03-25", "Prioridade": "Baixa"}, {"Chave": "CDR-87", "Resumo": "FAZENDAO INDUSTRIA E COMERCIO DE PRODUTOS AGROPECUARIOS LTDA", "Cedente CNPJ": "06.697.576/0001-36", "Tipo de operação": "KEEP (Cessão com regresso)", "Valor da operação": "15000000.0", "Estado": "Concluído $", "Comercial": "André Luz", "Trader": "Eduardo", "Criado": "2026-03-24", "Prioridade": ""}, {"Chave": "CDR-85", "Resumo": "SUMITOMO CHEMICAL & MOSAIC", "Cedente CNPJ": "", "Tipo de operação": "Risk Sharing", "Valor da operação": "50000000.0", "Estado": "Novo Deal", "Comercial": "Carlos Fagundes", "Trader": "Felipe", "Criado": "2026-03-24", "Prioridade": "Baixa"}, {"Chave": "CDR-84", "Resumo": "CIBRAFERTIL COMPANHIA BRASILEIRA DE FERTILIZANTES + SACADOS", "Cedente CNPJ": "00.117.842/0001-28", "Tipo de operação": "PRIME (Bônus de adimplência)", "Valor da operação": "50000000.0", "Estado": "Novo Deal", "Comercial": "Carlos Fagundes", "Trader": "Felipe", "Criado": "2026-03-24", "Prioridade": "Baixa"}, {"Chave": "CDR-83", "Resumo": "TOTAL BIOTECNOLOGIA INDUSTRIA E COMERCIO LTDA + KOOPERT", "Cedente CNPJ": "07.483.401/0001-99", "Tipo de operação": "SHIELD (Aval da Inústria)", "Valor da operação": "7000000.0", "Estado": "Novo Deal", "Comercial": "Carlos Fagundes", "Trader": "Felipe", "Criado": "2026-03-24", "Prioridade": "Baixa"}, {"Chave": "CDR-80", "Resumo": "AVANCO AGROPECUARIA LTDA", "Cedente CNPJ": "24176504000125", "Tipo de operação": "Cessão Fiduciária de Direito Creditório", "Valor da operação": "", "Estado": "Garantias", "Comercial": "João Soares", "Trader": "Eduardo", "Criado": "2026-03-23", "Prioridade": "Baixa"}, {"Chave": "CDR-79", "Resumo": "TOTAL BIOTECNOLOGIA INDUSTRIA E COMERCIO LTDA + UBYFOL", "Cedente CNPJ": "07.483.401/0001-99", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "3800000.0", "Estado": "Reprovado/Cancelado", "Comercial": "Carlos Fagundes", "Trader": "Felipe", "Criado": "2026-03-23", "Prioridade": ""}, {"Chave": "CDR-78", "Resumo": "YARA BRASIL FERTILIZANTES S/A + COPASUL", "Cedente CNPJ": "92.660.604/0001-82", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "20000000.0", "Estado": "Geração TS", "Comercial": "Carlos Fagundes", "Trader": "Felipe", "Criado": "2026-03-23", "Prioridade": "Baixa"}, {"Chave": "CDR-77", "Resumo": "CIBRAFERTIL COMPANHIA BRASILEIRA DE FERTILIZANTES + SACADOS", "Cedente CNPJ": "00.117.842/0001-28", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "4527558.41", "Estado": "Concluído $", "Comercial": "Carlos Fagundes", "Trader": "Felipe", "Criado": "2026-03-20", "Prioridade": ""}, {"Chave": "CDR-74", "Resumo": "SHIMIZU AGRO E QUIMICA DO BRASIL LTDA", "Cedente CNPJ": "11.728.566/0001-50", "Tipo de operação": "KEEP (Cessão com regresso)", "Valor da operação": "2388944.32", "Estado": "Concluído $", "Comercial": "André Luz", "Trader": "Eduardo", "Criado": "2026-03-19", "Prioridade": ""}, {"Chave": "CDR-72", "Resumo": "CIBRAFERTIL COMPANHIA BRASILEIRA DE FERTILIZANTES (4597)", "Cedente CNPJ": "00.117.842/0001-28", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "22632016.69", "Estado": "Concluído $", "Comercial": "Carlos Fagundes", "Trader": "Felipe", "Criado": "2026-03-19", "Prioridade": ""}, {"Chave": "CDR-71", "Resumo": "OSVALDO RODRIGUES VASCONCELOS - CPF 40258742100 | CPR-F's 002391 e 0003928", "Cedente CNPJ": "402.587.421-00", "Tipo de operação": "Cessão Fiduciária de Direito Creditório", "Valor da operação": "330000.0", "Estado": "Garantias", "Comercial": "André Luz", "Trader": "Kaue", "Criado": "2026-03-18", "Prioridade": "Média"}, {"Chave": "CDR-70", "Resumo": "SUPERBAC INDUSTRIA E COMERCIO DE FERTILIZANTES S.A6ª (COOPLACANA SACADO UNICO)", "Cedente CNPJ": "02.599.378/0001-89", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "1523140.04", "Estado": "Concluído $", "Comercial": "Carlos Fagundes", "Trader": "Felipe", "Criado": "2026-03-17", "Prioridade": ""}, {"Chave": "CDR-69", "Resumo": "COPASUL COOPERATIVA AGRICOLA SUL MATOGROSSENSE (DESEMBOLSO MONSANTO)", "Cedente CNPJ": "18.459.628/0001-15", "Tipo de operação": "Forfating (Desembolso na Indústria)", "Valor da operação": "8330017.18", "Estado": "Concluído $", "Comercial": "Carlos Fagundes", "Trader": "Felipe", "Criado": "2026-03-16", "Prioridade": ""}, {"Chave": "CDR-68", "Resumo": "RAFAEL KURTZ STEFANELO - CPF 03367529117 | CPR-F-PF 000015 - CESSAO FID. DE DIREITOS CREDITORIOS", "Cedente CNPJ": "3367529117", "Tipo de operação": "Cessão Fiduciária de Direito Creditório", "Valor da operação": "", "Estado": "Formalização pós desembolso", "Comercial": "André Luz", "Trader": "Eduardo", "Criado": "2026-03-13", "Prioridade": "Baixa"}, {"Chave": "CDR-67", "Resumo": "MOSAIC FERTILIZANTES DO BRASIL LTDA + SACADOS", "Cedente CNPJ": "61.156.501/0001-56", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "50000000.0", "Estado": "Reprovado/Cancelado", "Comercial": "Carlos Fagundes", "Trader": "Felipe", "Criado": "2026-03-13", "Prioridade": ""}, {"Chave": "CDR-63", "Resumo": "AGRODINAMICA COMERCIO E REPRESENTACOES LTDA - ADITAMENTO", "Cedente CNPJ": "", "Tipo de operação": "Confissão Dívida", "Valor da operação": "", "Estado": "Formalização", "Comercial": "João Soares", "Trader": "Kaue", "Criado": "2026-03-11", "Prioridade": "Alta"}, {"Chave": "CDR-62", "Resumo": "MOSAIC FERTILIZANTES DO BRASIL LTDA + (SACADO -> PONTO RURAL)", "Cedente CNPJ": "61.156.501/0080-50", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "2763697.36", "Estado": "Concluído $", "Comercial": "Carlos Fagundes", "Trader": "Felipe", "Criado": "2026-03-09", "Prioridade": ""}, {"Chave": "CDR-61", "Resumo": "ALBAUGH AGRO BRASIL LTDA + SACADOS (4592)", "Cedente CNPJ": "01.789.121/0011-07", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "649933.7", "Estado": "Concluído $", "Comercial": "Carlos Fagundes", "Trader": "Felipe", "Criado": "2026-03-09", "Prioridade": ""}, {"Chave": "CDR-60", "Resumo": "SUPERBAC INDUSTRIA E COMERCIO DE FERTILIZANTES S.A (4591)", "Cedente CNPJ": "02.599.378/0001-89", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "1364726.08", "Estado": "Concluído $", "Comercial": "Carlos Fagundes", "Trader": "Felipe", "Criado": "2026-03-09", "Prioridade": ""}, {"Chave": "CDR-57", "Resumo": "DIFUSAO COMERCIO DE INSUMOS AGRICOLAS SORRISO LTDA - \"CONFISSAO DE DIVIDA\"", "Cedente CNPJ": "18.377.974/0001-54", "Tipo de operação": "Confissão Dívida", "Valor da operação": "761255.95", "Estado": "Revisão/aprovação Crédito", "Comercial": "André Luz", "Trader": "Kaue", "Criado": "2026-03-05", "Prioridade": "Alta"}, {"Chave": "CDR-56", "Resumo": "FMC QUIMICA DO BRASIL LTDA + COOPLACANA", "Cedente CNPJ": "", "Tipo de operação": "FLOW (CDB Vinculado)", "Valor da operação": "100000000.0", "Estado": "Novo Deal", "Comercial": "Carlos Fagundes", "Trader": "Felipe", "Criado": "2026-03-05", "Prioridade": "Baixa"}, {"Chave": "CDR-55", "Resumo": "MOSAIC FERTILIZANTES P&K LTDA. (4596)", "Cedente CNPJ": "", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "9658469.05", "Estado": "Concluído $", "Comercial": "Carlos Fagundes", "Trader": "Felipe", "Criado": "2026-03-03", "Prioridade": ""}, {"Chave": "CDR-54", "Resumo": "RAINBOW DEFENSIVOS AGRICOLAS LTDA (4594)", "Cedente CNPJ": "10.486.463/0001-69", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "5246863.62", "Estado": "Concluído $", "Comercial": "Carlos Fagundes", "Trader": "Felipe", "Criado": "2026-03-03", "Prioridade": ""}, {"Chave": "CDR-53", "Resumo": "YARA BRASIL FERTILIZANTES S/A + AGROXISTO", "Cedente CNPJ": "92.660.604/0001-82", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "20000000.0", "Estado": "Pendente Docs", "Comercial": "Carlos Fagundes", "Trader": "Felipe", "Criado": "2026-03-03", "Prioridade": "Baixa"}, {"Chave": "CDR-52", "Resumo": "SUMITOMO CHEMICAL BRASIL INDUSTRIA QUIMICA S.A. (SUPER SAFRA)", "Cedente CNPJ": "07.467.822/0001-26", "Tipo de operação": "Confissão Dívida", "Valor da operação": "3800000.0", "Estado": "Validação XMLs", "Comercial": "André Luz", "Trader": "Kaue", "Criado": "2026-03-02", "Prioridade": "Média"}, {"Chave": "CDR-51", "Resumo": "MOSAIC FERTILIZANTES DO BRASIL LTDA+ BEM BRASIL", "Cedente CNPJ": "61.156.501/0110-00", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "724.918", "Estado": "Concluído $", "Comercial": "Carlos Fagundes", "Trader": "Felipe", "Criado": "2026-03-02", "Prioridade": ""}, {"Chave": "CDR-50", "Resumo": "SEMENTES ESTRELA COMÉRCIO IMPORTAÇÃO E EXPORTAÇÃO LTDA", "Cedente CNPJ": "01.889.918/0001-04", "Tipo de operação": "KEEP (Cessão com regresso)", "Valor da operação": "7000000.0", "Estado": "Concluído $", "Comercial": "João Soares", "Trader": "Kaue", "Criado": "2026-02-27", "Prioridade": ""}, {"Chave": "CDR-49", "Resumo": "CROP BIO COMERCIO E REPRESENTAÇÃO DE PRODUTOS AGROPECUARIOS LTDA", "Cedente CNPJ": "52.732.560/0001-34", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "2000000.0", "Estado": "Novo Deal", "Comercial": "André Luz", "Trader": "Kaue", "Criado": "2026-02-27", "Prioridade": "Baixa"}, {"Chave": "CDR-48", "Resumo": "ALBAUGH AGRO BRASIL LTDA - 15ª (4588)", "Cedente CNPJ": "01.789.121/0011-07", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "2027480.66", "Estado": "Concluído $", "Comercial": "André Luz", "Trader": "Felipe", "Criado": "2026-02-26", "Prioridade": ""}, {"Chave": "CDR-47", "Resumo": "SUPERBAC INDUSTRIA E COMERCIO DE FERTILIZANTES S.A | 4ª", "Cedente CNPJ": "02.599.378/0001-89", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "1013555.94", "Estado": "Concluído $", "Comercial": "André Luz", "Trader": "Felipe", "Criado": "2026-02-26", "Prioridade": ""}, {"Chave": "CDR-45", "Resumo": "HINOVE + ACP", "Cedente CNPJ": "14.031.191/0001-63", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "912099.02", "Estado": "Concluído $", "Comercial": "Erick Santos", "Trader": "Eduardo", "Criado": "2026-02-25", "Prioridade": ""}, {"Chave": "CDR-43", "Resumo": "PHC (PI AGSCIENCES BRASIL LTDA)", "Cedente CNPJ": "24.155.104/0001-33", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "2478658.6", "Estado": "Concluído $", "Comercial": "Erick Santos", "Trader": "Eduardo", "Criado": "2026-02-24", "Prioridade": ""}, {"Chave": "CDR-41", "Resumo": "TRADECORP DO BRASIL COMERCIO DE INSUMOS AGRICOLAS LTDA", "Cedente CNPJ": "04.997.059/0001-57", "Tipo de operação": "CPR com garantia de recebíveis", "Valor da operação": "46297058.0", "Estado": "Concluído $", "Comercial": "Erick Santos", "Trader": "Eduardo", "Criado": "2026-02-23", "Prioridade": ""}, {"Chave": "CDR-40", "Resumo": "Yara + Syagri", "Cedente CNPJ": "92.660.604/0154-57", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "4745907.75", "Estado": "Concluído $", "Comercial": "Carlos Fagundes", "Trader": "Felipe", "Criado": "2026-02-23", "Prioridade": ""}, {"Chave": "CDR-38", "Resumo": "SLC MÁQUINAS", "Cedente CNPJ": "", "Tipo de operação": "FLOW (CDB Vinculado)", "Valor da operação": "", "Estado": "Reprovado/Cancelado", "Comercial": "Carlos Fagundes", "Trader": "Felipe", "Criado": "2026-02-23", "Prioridade": "Baixa"}, {"Chave": "CDR-37", "Resumo": "SUPERBAC INDUSTRIA E COMERCIO DE FERTILIZANTES S.A | (3) - (4582)", "Cedente CNPJ": "02.599.378/0001-89", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "291349.54", "Estado": "Concluído $", "Comercial": "Carlos Fagundes", "Trader": "Felipe", "Criado": "2026-02-12", "Prioridade": ""}, {"Chave": "CDR-35", "Resumo": "MOSAIC FERTILIZANTES DO BRASIL LTDA + VEGETAL", "Cedente CNPJ": "61.156.501/0001-56", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "430664.39", "Estado": "Concluído $", "Comercial": "Carlos Fagundes", "Trader": "Felipe", "Criado": "2026-02-12", "Prioridade": ""}, {"Chave": "CDR-34", "Resumo": "ALBAUGH AGRO BRASIL LTDA - 15ª (4580)", "Cedente CNPJ": "01.789.121/0001-27", "Tipo de operação": "CPR com garantia de recebíveis", "Valor da operação": "4664361.67", "Estado": "Concluído $", "Comercial": "Carlos Fagundes", "Trader": "Felipe", "Criado": "2026-02-11", "Prioridade": ""}, {"Chave": "CDR-33", "Resumo": "ALBAUGH + DIVERSOS 14ª (4576)", "Cedente CNPJ": "01.789.121/0001-27", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "4017067.91", "Estado": "Concluído $", "Comercial": "Carlos Fagundes", "Trader": "Felipe", "Criado": "2026-02-04", "Prioridade": ""}, {"Chave": "CDR-26", "Resumo": "SUPERBAC + Diversos", "Cedente CNPJ": "02.599.378/0001-89", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "1486848.96", "Estado": "Concluído $", "Comercial": "Carlos Fagundes", "Trader": "Felipe", "Criado": "2026-02-03", "Prioridade": ""}, {"Chave": "CDR-25", "Resumo": "SANTA CLARA AGROCIENCIA S.A. II + Diversos", "Cedente CNPJ": "01.810.945/0001-31", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "12120834.44", "Estado": "Concluído $", "Comercial": "Carlos Fagundes", "Trader": "Kaue", "Criado": "2026-02-03", "Prioridade": ""}, {"Chave": "CDR-24", "Resumo": "Albaugh 13", "Cedente CNPJ": "01.789.121/0001-27", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "5208490.53", "Estado": "Concluído $", "Comercial": "Carlos Fagundes", "Trader": "Felipe", "Criado": "2026-02-03", "Prioridade": ""}, {"Chave": "CDR-23", "Resumo": "SBS + Diversos 11ª", "Cedente CNPJ": "57.972.657/0001-38", "Tipo de operação": "CPR com garantia de recebíveis", "Valor da operação": "7443107.58", "Estado": "Concluído $", "Comercial": "Carlos Fagundes", "Trader": "Felipe", "Criado": "2026-02-02", "Prioridade": ""}, {"Chave": "CDR-20", "Resumo": "ALBAUGH 12 + SACADOS DIVERSOS", "Cedente CNPJ": "01.789.121/0001-27", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "1586243.2", "Estado": "Concluído $", "Comercial": "Carlos Fagundes", "Trader": "Felipe", "Criado": "2026-01-27", "Prioridade": ""}, {"Chave": "CDR-19", "Resumo": "FORTGREEN + PRECISÃO RURAL", "Cedente CNPJ": "", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "459550.46", "Estado": "Concluído $", "Comercial": "João Soares", "Trader": "Kaue", "Criado": "2026-01-22", "Prioridade": ""}, {"Chave": "CDR-18", "Resumo": "CEREAL OURO SEMENTES LTDA + AGRICOLA ALVORADA & CEREAL COMERCIO E EXPORT.", "Cedente CNPJ": "04.712.017/0001-22", "Tipo de operação": "", "Valor da operação": "", "Estado": "Reprovado/Cancelado", "Comercial": "André Luz", "Trader": "Eduardo", "Criado": "2025-12-17", "Prioridade": ""}, {"Chave": "CDR-16", "Resumo": "AGRIPAR +CIARAMA", "Cedente CNPJ": "45.734.490/0001-98", "Tipo de operação": "CPR com garantia de recebíveis", "Valor da operação": "1125000.0", "Estado": "Reprovado/Cancelado", "Comercial": "Erick Santos", "Trader": "Kaue", "Criado": "2025-12-16", "Prioridade": ""}, {"Chave": "CDR-15", "Resumo": "CHIP INSIDE TECNOLOGIA S.A. + Frisia", "Cedente CNPJ": "12.388.221/0001-68", "Tipo de operação": "CPR com garantia de recebíveis", "Valor da operação": "3100000.0", "Estado": "Concluído $", "Comercial": "João Soares", "Trader": "Kaue", "Criado": "2025-12-16", "Prioridade": ""}, {"Chave": "CDR-14", "Resumo": "GREEN PLACE + Agro Amazônia e Nativa", "Cedente CNPJ": "26.401.815/0001-76", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "", "Estado": "Concluído $", "Comercial": "Carlos Fagundes", "Trader": "Eduardo", "Criado": "2025-12-16", "Prioridade": ""}, {"Chave": "CDR-13", "Resumo": "FOCO AGROBUSINESS LTDA + DIVERSOS", "Cedente CNPJ": "19.792.957/0001-46", "Tipo de operação": "Confissão Dívida", "Valor da operação": "", "Estado": "Concluído $", "Comercial": "André Luz", "Trader": "Eduardo", "Criado": "2025-12-16", "Prioridade": ""}, {"Chave": "CDR-12", "Resumo": "YARA BRASIL + Diversos", "Cedente CNPJ": "", "Tipo de operação": "", "Valor da operação": "", "Estado": "Reprovado/Cancelado", "Comercial": "Carlos Fagundes", "Trader": "Felipe", "Criado": "2025-12-15", "Prioridade": ""}, {"Chave": "CDR-10", "Resumo": "CIBRAFERTIL+ Diversos", "Cedente CNPJ": "", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "", "Estado": "Concluído $", "Comercial": "Carlos Fagundes", "Trader": "Felipe", "Criado": "2025-12-15", "Prioridade": ""}, {"Chave": "CDR-7", "Resumo": "SBS GREEN SEEDS PRODUÇÃO E COMERCIO DE SEMENTES S.A. + Diversos", "Cedente CNPJ": "57.972.657/0001-38", "Tipo de operação": "KEEP (Cessão com regresso)", "Valor da operação": "2645511.8", "Estado": "Concluído $", "Comercial": "André Luz", "Trader": "Felipe", "Criado": "2025-12-15", "Prioridade": ""}, {"Chave": "CDR-5", "Resumo": "SUMITOMO + Diversos", "Cedente CNPJ": "07.467.822/0001-26", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "13800000.0", "Estado": "Reprovado/Cancelado", "Comercial": "Carlos Fagundes", "Trader": "Felipe", "Criado": "2025-12-12", "Prioridade": ""}, {"Chave": "CDR-3", "Resumo": "FMC QUIMICA DO BRASIL LTDA + CITROSUCO", "Cedente CNPJ": "04.136.367/0001-98", "Tipo de operação": "CORE (Cessão sem regresso)", "Valor da operação": "15000000.0", "Estado": "Reprovado/Cancelado", "Comercial": "Carlos Fagundes", "Trader": "Felipe", "Criado": "2025-12-12", "Prioridade": ""}];
+
+let _allData = [];
+
+function populateFilters(data) {
+  const traders   = [...new Set(data.map(d => (d['Trader']||'').trim()).filter(Boolean))].sort();
+  const comerciais = [...new Set(data.map(d => (d['Comercial']||'').trim()).filter(Boolean))].sort();
+  const tiposOp   = [...new Set(data.map(d => (d['Tipo de operação']||'').trim()).filter(Boolean))].sort();
+  const etapas    = [...new Set(data.map(d => (d['Status'] || d['Estado']||d['Estado']||'').trim()).filter(Boolean))].sort();
+
+  const fT  = document.getElementById('f-trader');
+  const fC  = document.getElementById('f-comercial');
+  const fTO = document.getElementById('f-tipo-op');
+  const fE  = document.getElementById('f-etapa');
+  const cur_t = fT.value, cur_c = fC.value, cur_to = fTO.value, cur_e = fE.value;
+
+  fT.innerHTML  = '<option value="">Todos</option>'  + traders.map(t   => `<option value="${t}"${t===cur_t?' selected':''}>${t}</option>`).join('');
+  fC.innerHTML  = '<option value="">Todos</option>'  + comerciais.map(c => `<option value="${c}"${c===cur_c?' selected':''}>${c}</option>`).join('');
+  fTO.innerHTML = '<option value="">Todos</option>'  + tiposOp.map(t   => `<option value="${t}"${t===cur_to?' selected':''}>${t}</option>`).join('');
+  fE.innerHTML  = '<option value="">Todas</option>'  + etapas.map(e    => `<option value="${e}"${e===cur_e?' selected':''}>${e}</option>`).join('');
+}
+
+function applyFilters() {
+  const trader = document.getElementById('f-trader').value;
+  const comercial = document.getElementById('f-comercial').value;
+  const cliente = document.getElementById('f-cliente').value.trim().toLowerCase();
+  const de = document.getElementById('f-de').value;
+  const ate = document.getElementById('f-ate').value;
+  const tipoOp = document.getElementById('f-tipo-op').value;
+  const etapa  = document.getElementById('f-etapa').value;
+
+  const filtered = _allData.filter(d => {
+    if (trader && (d['Trader']||'').trim() !== trader) return false;
+    if (comercial && (d['Comercial']||'').trim() !== comercial) return false;
+    if (cliente && !(d['Resumo']||'').toLowerCase().includes(cliente)) return false;
+    if (de || ate) {
+      const dt = String(d['Criado']||'').substring(0,10);
+      if (de && dt < de) return false;
+      if (ate && dt > ate) return false;
+    }
+    if (tipoOp && (d['Tipo de operação']||'').trim() !== tipoOp) return false;
+    if (etapa  && (d['Status'] || d['Estado']||d['Estado']||'').trim() !== etapa) return false;
+    return true;
+  });
+
+  const hasFilter = trader || comercial || cliente || de || ate || tipoOp || etapa;
+  const cnt = document.getElementById('filter-count');
+  cnt.innerHTML = hasFilter
+    ? `${filtered.length} de ${_allData.length} deals<span class="filter-active-dot"></span>`
+    : '';
+
+  render(filtered, false);
+}
+
+function clearFilters() {
+  document.getElementById('f-trader').value = '';
+  document.getElementById('f-comercial').value = '';
+  document.getElementById('f-cliente').value = '';
+  document.getElementById('f-de').value = '';
+  document.getElementById('f-ate').value = '';
+  document.getElementById('f-tipo-op').value = '';
+  document.getElementById('f-etapa').value = '';
+  document.getElementById('filter-count').innerHTML = '';
+  render(_allData, false);
+}
+
+let _allPriData = [];
+
+function populatePriFilters(data) {
+  const EXCL2 = ['Reprovado/Cancelado','Concluído $','Concluido $','Concluído','Concluido'];
+  const pipeline = data.filter(d => !EXCL2.includes((d['Estado']||d['Status']||'').trim()));
+  const traders    = [...new Set(pipeline.map(d => (d['Trader']||'').trim()).filter(Boolean))].sort();
+  const comerciais = [...new Set(pipeline.map(d => (d['Comercial']||'').trim()).filter(Boolean))].sort();
+  const tiposOp    = [...new Set(pipeline.map(d => (d['Tipo de operação']||'').trim()).filter(Boolean))].sort();
+  const etapas     = [...new Set(pipeline.map(d => (d['Estado']||d['Status']||'').trim()).filter(Boolean))].sort();
+
+  const fT  = document.getElementById('pf-trader');
+  const fC  = document.getElementById('pf-comercial');
+  const fTO = document.getElementById('pf-tipo-op');
+  const fE  = document.getElementById('pf-etapa');
+  if (!fT) return;
+  const ct = fT.value, cc = fC.value, cto = fTO.value, ce = fE.value;
+  fT.innerHTML  = '<option value="">Todos</option>'  + traders.map(t   => `<option value="${t}"${t===ct?' selected':''}>${t}</option>`).join('');
+  fC.innerHTML  = '<option value="">Todos</option>'  + comerciais.map(c => `<option value="${c}"${c===cc?' selected':''}>${firstName(c)}</option>`).join('');
+  fTO.innerHTML = '<option value="">Todos</option>'  + tiposOp.map(t   => `<option value="${t}"${t===cto?' selected':''}>${t}</option>`).join('');
+  fE.innerHTML  = '<option value="">Todas</option>'  + etapas.map(e    => `<option value="${e}"${e===ce?' selected':''}>${e}</option>`).join('');
+}
+
+function applyPriFilters() {
+  const trader     = document.getElementById('pf-trader').value;
+  const comercial  = document.getElementById('pf-comercial').value;
+  const cliente    = document.getElementById('pf-cliente').value.trim().toLowerCase();
+  const de         = document.getElementById('pf-de').value;
+  const ate        = document.getElementById('pf-ate').value;
+  const tipoOp     = document.getElementById('pf-tipo-op').value;
+  const etapa      = document.getElementById('pf-etapa').value;
+  const prioridade = document.getElementById('pf-prioridade').value;
+
+  const filtered = _allPriData.filter(d => {
+    if (trader    && (d['Trader']||'').trim() !== trader) return false;
+    if (comercial && (d['Comercial']||'').trim() !== comercial) return false;
+    if (cliente   && !(d['Resumo']||'').toLowerCase().includes(cliente)) return false;
+    if (tipoOp    && (d['Tipo de operação']||'').trim() !== tipoOp) return false;
+    if (etapa     && (d['Estado']||d['Status']||'').trim() !== etapa) return false;
+    if (prioridade && (d['Prioridade']||'').trim() !== prioridade) return false;
+    if (de || ate) {
+      const dt = String(d['Criado']||'').substring(0,10);
+      if (de && dt < de) return false;
+      if (ate && dt > ate) return false;
+    }
+    return true;
+  });
+
+  const hasFilter = trader || comercial || cliente || de || ate || tipoOp || etapa || prioridade;
+  const cnt = document.getElementById('pri-filter-count');
+  const withPri = filtered.filter(d => d['Prioridade']);
+  cnt.innerHTML = hasFilter ? `${withPri.length} de ${_allPriData.filter(d=>d['Prioridade']).length} priorizados${hasFilter ? '<span class="filter-active-dot"></span>' : ''}` : '';
+
+  renderPrioridades(filtered);
+}
+
+function clearPriFilters() {
+  ['pf-trader','pf-comercial','pf-cliente','pf-de','pf-ate','pf-tipo-op','pf-etapa','pf-prioridade'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+  document.getElementById('pri-filter-count').innerHTML = '';
+  renderPrioridades(_allPriData);
+}
+
+function switchTab(tab) {
+  document.querySelectorAll('.tab-btn').forEach((b, i) => b.classList.toggle('active', ['pipeline','prioridades'][i] === tab));
+  document.getElementById('tab-pipeline').classList.toggle('active', tab === 'pipeline');
+  document.getElementById('tab-prioridades').classList.toggle('active', tab === 'prioridades');
+}
+
+function toggleInfoPanel() {
+  var p = document.getElementById('global-info-panel');
+  p.style.display = p.style.display === 'none' ? 'block' : 'none';
+}
+
+
+const PIPELINE_STATUSES = ['Novo Deal','Pendente Docs','Análise Crédito','Geração TS','Envio/Aprovação TS','Envio/Aprovação de TS','Geração de TS','Garantias','Validação XMLs','Formalização','F&P','Desembolso','Formalização pós desembolso','Cadastro','PLD','Geração Planilha Cálculo','Envio/Aprovação da Planilha','Revisão/Aprovação Crédito'];
+
+const PRI_CONFIG = [
+  { key: 'Alta',  label: 'Esta semana',      sub: 'Alta prioridade',   color: '#E24B4A', bg: '#FCEAEA', tx: '#6B0F0F' },
+  { key: 'Média', label: 'Semana seguinte',  sub: 'Média prioridade',  color: '#EF9F27', bg: '#FDF3E3', tx: '#7A4A0A' },
+  { key: 'Baixa', label: 'Próximas semanas', sub: 'Baixa prioridade',  color: '#639922', bg: '#EAF3DE', tx: '#1E4D0A' },
+];
+
+// Map each pipeline group key to badge colors
+const STAGE_COLORS = {
+  am: { bg: '#FDF3E3', tx: '#7A4A0A' },
+  bl: { bg: '#E8F2FC', tx: '#0A3D6B' },
+  co: { bg: '#FCEEE8', tx: '#6B2710' },
+  gr: { bg: '#EAF5E2', tx: '#1E4D0A' },
+  te: { bg: '#E2F5EF', tx: '#0A4530' },
+  re: { bg: '#FCEAEA', tx: '#6B0F0F' },
+};
+
+function getGroupKey(status) {
+  const s = (status || '').trim();
+  if (['Novo Deal','Pendente Docs'].includes(s)) return 'am';
+  if (['Análise Crédito'].includes(s)) return 'bl';
+  if (['Geração TS','Envio/Aprovação TS','Envio/Aprovação de TS','Geração de TS'].includes(s)) return 'co';
+  if (['Garantias','Validação XMLs','Formalização','F&P','Desembolso','Formalização pós desembolso','Cadastro','PLD','Geração Planilha Cálculo','Envio/Aprovação da Planilha','Revisão/Aprovação Crédito'].includes(s)) return 'gr';
+  if (['Concluído $','Concluido $','Concluído','Concluido'].includes(s)) return 'te';
+  return 're';
+}
+
+function renderPrioridades(data) {
+  const EXCL = ['Reprovado/Cancelado','Concluído $','Concluido $','Concluído','Concluido'];
+  const pipeline = data.filter(d => {
+    const s = (d['Estado'] || d['Status'] || '').trim();
+    return !EXCL.includes(s);
+  });
+  const hasPri = pipeline.some(d => (d['Prioridade']||'').trim());
+  if (!hasPri) {
+    document.getElementById('pri-empty').style.display = 'block';
+    return;
+  }
+
+  const sec = document.getElementById('pri-section');
+  const cols = document.getElementById('pri-cols');
+  sec.classList.add('show');
+  document.getElementById('pri-empty').style.display = 'none';
+  document.getElementById('pri-filter-bar').classList.add('show');
+
+  cols.innerHTML = PRI_CONFIG.map(p => {
+    const deals = pipeline.filter(d => (d['Prioridade'] || '').trim() === p.key);
+    const total = deals.reduce((s, d) => s + (parseFloat(d['Valor da operação']) || 0), 0);
+
+    const dealsHtml = deals.length === 0
+      ? '<div class="pri-empty">Nenhum deal</div>'
+      : deals.map(d => {
+          const st = (d['Estado'] || d['Status'] || '').trim();
+          const gk = getGroupKey(st);
+          const sc = STAGE_COLORS[gk] || { bg: '#F1EFE8', tx: '#444441' };
+          const trader = (d['Trader'] || '').trim();
+          const val = fmtBrlShort(d['Valor da operação']);
+          return `<div class="pri-deal" style="border-left-color:${p.color};cursor:pointer" onclick="openDealModal('${d['Chave']}')">
+            <div class="pri-deal-left">
+              <div class="pri-deal-key">${d['Chave'] || '—'}</div>
+              <div class="pri-deal-name">${d['Resumo'] || '—'}</div>
+              <span class="pri-deal-badge" style="background:${sc.bg};color:${sc.tx}">${st}</span>
+            </div>
+            <div class="pri-deal-right">
+              <div class="pri-deal-trader">${trader || '—'}</div>
+              <div class="pri-deal-val">${val}</div>
+            </div>
+          </div>`;
+        }).join('');
+
+    return `<div class="pri-col">
+      <div class="pri-col-header">
+        <div class="pri-col-dot-row"><div class="pri-col-dot" style="background:${p.color}"></div><div class="pri-col-name">${p.label}</div></div>
+        <div class="pri-col-sub">${p.sub}</div>
+        <div class="pri-col-stats">
+          <div class="pri-stat">
+            <div class="pri-stat-n" style="color:${p.color}">${deals.length}</div>
+            <div class="pri-stat-l">deals</div>
+          </div>
+          <div class="pri-stat">
+            <div class="pri-stat-n" style="font-size:16px;color:${p.color}">${total > 0 ? fmtBrl(total) : '—'}</div>
+            <div class="pri-stat-l">volume</div>
+          </div>
+        </div>
+      </div>
+      <div class="pri-col-body">${dealsHtml}</div>
+    </div>`;
+  }).join('');
+}
+
+function openDealModal(chave) {
+  const d = _allData.find(x => x['Chave'] === chave);
+  if (!d) return;
+
+  const st = (d['Estado'] || d['Status'] || '').trim();
+  const gk = getGroupKey(st);
+  const sc = STAGE_COLORS[gk] || { bg: '#F1EFE8', tx: '#444441' };
+  const pri = (d['Prioridade'] || '').trim();
+  const priConf = PRI_CONFIG.find(p => p.key === pri);
+
+  const rawDate = String(d['Criado'] || '').substring(0, 10);
+  const fmtDate = rawDate ? rawDate.split('-').reverse().join('/') : '—';
+  const val = d['Valor da operação'] ? fmtBrl(parseFloat(d['Valor da operação'])) : '—';
+
+  document.getElementById('m-chave').textContent = d['Chave'] || '—';
+  document.getElementById('m-name').textContent = d['Resumo'] || '—';
+
+  document.getElementById('m-body').innerHTML = `
+    <div class="modal-row">
+      <span class="modal-row-label">Etapa</span>
+      <span class="modal-badge" style="background:${sc.bg};color:${sc.tx}">${st}</span>
+    </div>
+    <div class="modal-row">
+      <span class="modal-row-label">Prioridade</span>
+      ${priConf ? `<span class="modal-pri-badge" style="background:${priConf.color}22;color:${priConf.color}">${priConf.label}</span>` : '<span class="modal-row-value">—</span>'}
+    </div>
+    <div class="modal-row">
+      <span class="modal-row-label">Trader</span>
+      <span class="modal-row-value">${(d['Trader'] || '—')}</span>
+    </div>
+    <div class="modal-row">
+      <span class="modal-row-label">Comercial</span>
+      <span class="modal-row-value">${(d['Comercial'] || '—')}</span>
+    </div>
+    <div class="modal-row">
+      <span class="modal-row-label">Tipo de operação</span>
+      <span class="modal-row-value">${(d['Tipo de operação'] || '—')}</span>
+    </div>
+    <div class="modal-row">
+      <span class="modal-row-label">Cedente CNPJ</span>
+      <span class="modal-row-value">${(d['Cedente CNPJ'] || '—')}</span>
+    </div>
+    <div class="modal-row">
+      <span class="modal-row-label">Valor da operação</span>
+      <span class="modal-row-value">${val}</span>
+    </div>
+    <div class="modal-row">
+      <span class="modal-row-label">Data de criação</span>
+      <span class="modal-row-value">${fmtDate}</span>
+    </div>
+    ${d['Resolução'] ? `<div class="modal-row"><span class="modal-row-label">Resolução</span><span class="modal-row-value">${d['Resolução']}</span></div>` : ''}
+  `;
+
+  document.getElementById('deal-modal').classList.add('open');
+}
+
+function closeDealModal() {
+  document.getElementById('deal-modal').classList.remove('open');
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  if (sessionStorage.getItem('cdr_auth') === '1') {
+    document.getElementById('login-overlay').style.display = 'none';
+  }
+  // Load preloaded data directly
+  render(PRELOADED);
+  document.getElementById('header-sub').textContent = 'Dados do Excel carregado — ' + new Date().toLocaleDateString('pt-BR');
+});
+
+function doLogin() {
+  const val = document.getElementById('login-input').value;
+  if (val === 'Agrolend') {
+    document.getElementById('login-overlay').style.display = 'none';
+    sessionStorage.setItem('cdr_auth', '1');
+  } else {
+    const err = document.getElementById('login-error');
+    err.textContent = 'Senha incorreta. Tente novamente.';
+    document.getElementById('login-input').value = '';
+    document.getElementById('login-input').focus();
+    setTimeout(() => err.textContent = '', 2500);
+  }
+}
+
+</script>
+</body>
+</html>
